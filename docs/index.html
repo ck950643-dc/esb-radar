@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台股興櫃潛力觀測站 | ESB Radar</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tw-up { color: #dc2626; }
+    .tw-down { color: #16a34a; }
+    .tw-flat { color: #64748b; }
+    .tab-btn[aria-selected="true"] {
+      color: #1e3a8a;
+      border-bottom-color: #2563eb;
+      background-color: #eff6ff;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+          <i data-lucide="radar" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">台股興櫃潛力觀測站</h1>
+            <span id="meta-date-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+              資料載入中...
+            </span>
+          </div>
+          <p id="meta-subtitle" class="text-xs text-slate-400 truncate">
+            串接櫃買中心 OpenAPI · 週一至週五 16:30 排程更新
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-reload" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>重新讀取</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-white border-t border-slate-200 text-slate-700">
+      <div class="max-w-7xl mx-auto px-2 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar" role="tablist">
+        <button type="button" role="tab" data-tab="scanner" aria-selected="true"
+          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+          <span>價量動能雷達</span>
+        </button>
+        <button type="button" role="tab" data-tab="ipo" aria-selected="false"
+          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
+          <i data-lucide="rocket" class="w-4 h-4"></i>
+          <span>準上櫃進度牆</span>
+          <span id="ipo-count-badge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[11px] bg-amber-100 text-amber-800">0</span>
+        </button>
+        <button type="button" role="tab" data-tab="dna" aria-selected="false"
+          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
+          <i data-lucide="dna" class="w-4 h-4"></i>
+          <span>潛力股 DNA 評分</span>
+        </button>
+        <button type="button" role="tab" data-tab="watchlist" aria-selected="false"
+          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
+          <i data-lucide="star" class="w-4 h-4"></i>
+          <span>我的追蹤清單</span>
+          <span id="watchlist-badge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[11px] bg-blue-100 text-blue-800">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 space-y-5">
+    <div id="error-banner" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-xs sm:text-sm"></div>
+
+    <!-- KPI Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>全興櫃掛牌家數</span>
+          <i data-lucide="building-2" class="w-4 h-4 text-slate-400"></i>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpi-total" class="text-2xl font-bold text-slate-900">--</span>
+          <span class="text-xs text-slate-500">家</span>
+        </div>
+        <div id="kpi-updown" class="mt-1 text-[11px] text-slate-500">上漲 -- / 下跌 --</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>符合目前篩選條件</span>
+          <i data-lucide="filter" class="w-4 h-4 text-blue-500"></i>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpi-matched" class="text-2xl font-bold text-blue-700">--</span>
+          <span class="text-xs text-slate-500">檔</span>
+        </div>
+        <div id="kpi-filter-desc" class="mt-1 text-[11px] text-slate-500">日成交額 ≥ 500 萬</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>申請上櫃追蹤中</span>
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpi-applicants" class="text-2xl font-bold text-amber-600">--</span>
+          <span class="text-xs text-slate-500">家</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">涵蓋送件、審議與待掛牌</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>已累積歷史天數</span>
+          <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpi-days" class="text-2xl font-bold text-emerald-700">--</span>
+          <span class="text-xs text-slate-500">個交易日</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">累積 6／21 筆後顯示 5／20 日漲跌</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: Scanner -->
+    <section id="panel-scanner" class="space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg">
+            <button type="button" data-tf="1d" class="tf-btn px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm">1 日異動</button>
+            <button type="button" data-tf="5d" class="tf-btn px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">5 日累積</button>
+            <button type="button" data-tf="20d" class="tf-btn px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">20 日趨勢</button>
+          </div>
+          <div class="relative flex-1 min-w-[200px] max-w-xs">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="input-search" type="text" placeholder="搜尋代號、名稱或產業別..."
+              class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-medium text-slate-500 mr-1">策略濾網：</span>
+            <button type="button" data-preset="all" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-blue-600 text-white">全部標的</button>
+            <button type="button" data-preset="lingjia" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">凌嘉科 DNA（營收高成長）</button>
+            <button type="button" data-preset="shantaishi" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">山太士 DNA（大成交額/準上櫃）</button>
+            <button type="button" data-preset="volume_surge" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">爆量活躍</button>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <label for="slider-turnover" class="text-xs text-slate-600 whitespace-nowrap">
+              流動性下限：<strong id="label-turnover" class="text-slate-900">500 萬</strong>
+            </label>
+            <input id="slider-turnover" type="range" min="0" max="10000" step="250" value="500" class="w-28 sm:w-36 accent-blue-600 cursor-pointer" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="mb-3">
+          <h2 class="text-sm font-bold text-slate-900">價量共振象限圖（前 40 檔高成交額標的）</h2>
+          <p class="text-xs text-slate-500">點擊氣泡查看個股。量比以過去最多 20 個有成交日計算，尚無基期時暫以 1 倍表示。</p>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="momentumChart"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900">興櫃強勢與潛力觀察清單</h2>
+          <span class="text-xs text-slate-500">點擊表頭排序 · 點擊個股展開詳情</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[750px] text-left border-collapse text-xs sm:text-sm">
+            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+              <tr>
+                <th class="py-2.5 pl-4 pr-2 w-10">追蹤</th>
+                <th class="py-2.5 px-2 cursor-pointer hover:text-blue-700" data-sort="code">代號 / 公司</th>
+                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="price">均價 ↕</th>
+                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="change"><span id="th-change-label">1日漲跌</span> ↕</th>
+                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="turnoverWan">成交額 ↕</th>
+                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="revYoy">月營收YoY ↕</th>
+                <th class="py-2.5 px-2">IPO 狀態</th>
+                <th class="py-2.5 pl-2 pr-4 text-right cursor-pointer hover:text-blue-700" data-sort="score">DNA分 ↕</th>
+              </tr>
+            </thead>
+            <tbody id="screener-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: IPO Board -->
+    <section id="panel-ipo" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">準上櫃（IPO）進度追蹤牆</h2>
+          <p class="text-xs text-slate-500">自動同步櫃買中心「申請上櫃公司」公開資料</p>
+        </div>
+        <input id="input-ipo-search" type="text" placeholder="搜尋申請上櫃公司..."
+          class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px]" />
+      </div>
+      <div id="ipo-columns" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+    </section>
+
+    <!-- TAB 3: DNA Weight Simulator -->
+    <section id="panel-dna" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 space-y-3.5">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">自訂「下一個凌嘉科 / 山太士」權重</h3>
+            <p class="text-xs text-slate-500">調整四項因子權重，即時重算全市場 Top 10 潛力股</p>
+          </div>
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="flex justify-between mb-1"><span>價格動能（1D/5D/20D）</span><strong id="w-val-momentum" class="text-blue-700">30%</strong></div>
+              <input id="w-momentum" type="range" min="0" max="100" value="30" class="w-full accent-blue-600" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>流動性與量能放大</span><strong id="w-val-volume" class="text-blue-700">25%</strong></div>
+              <input id="w-volume" type="range" min="0" max="100" value="25" class="w-full accent-blue-600" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>準上櫃（IPO）進度</span><strong id="w-val-ipo" class="text-blue-700">25%</strong></div>
+              <input id="w-ipo" type="range" min="0" max="100" value="25" class="w-full accent-blue-600" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>月營收 YoY 成長</span><strong id="w-val-growth" class="text-blue-700">20%</strong></div>
+              <input id="w-growth" type="range" min="0" max="100" value="20" class="w-full accent-blue-600" />
+            </div>
+          </div>
+        </div>
+        <div class="lg:col-span-7 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-5">
+          <h3 class="text-sm font-bold text-slate-900 mb-3">全興櫃綜合潛力 Top 10</h3>
+          <div id="dna-top-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Watchlist -->
+    <section id="panel-watchlist" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">我的興櫃追蹤清單</h2>
+          <p class="text-xs text-slate-500">儲存在瀏覽器本機，支援一鍵複製今日摘要</p>
+        </div>
+        <button id="btn-copy-watchlist" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>複製追蹤摘要</span>
+        </button>
+      </div>
+      <div id="watchlist-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+    </section>
+  </main>
+
+  <!-- Stock Inspector Modal -->
+  <div id="stock-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900"></h3>
+            <span id="modal-sector" class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600"></span>
+          </div>
+          <p id="modal-ipo-badge" class="text-xs text-amber-700 font-medium mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="modal-star-btn" type="button" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"></button>
+          <button id="modal-close-btn" type="button" class="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div class="p-5 space-y-4">
+        <div id="modal-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <div class="text-xs font-bold text-slate-800 mb-2">已累積交易日均價與成交量走勢</div>
+          <div class="relative h-56 w-full"><canvas id="stockHistoryChart"></canvas></div>
+        </div>
+        <div>
+          <h4 class="text-xs font-bold text-slate-800 mb-2">營收、IPO 與注意資訊摘要</h4>
+          <div id="modal-catalysts" class="space-y-1.5 text-xs text-slate-700"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+  <script>
+    let payload = null;
+    let stocks = [];
+    const state = {
+      activeTab: "scanner",
+      timeframe: "1d",
+      preset: "all",
+      minTurnoverWan: 500,
+      searchQuery: "",
+      ipoSearch: "",
+      sortBy: "score",
+      sortDir: "desc",
+      weights: { momentum: 30, volume: 25, ipo: 25, growth: 20 },
+      watchlist: new Set(["3644", "3595"]),
+      selectedStockCode: null
+    };
+
+    try {
+      const saved = localStorage.getItem("esb_radar_live_watchlist");
+      if (saved) state.watchlist = new Set(JSON.parse(saved));
+    } catch (_) {}
+
+    function saveWatchlist() {
+      try { localStorage.setItem("esb_radar_live_watchlist", JSON.stringify([...state.watchlist])); } catch (_) {}
+    }
+
+    let momentumChartInstance = null;
+    let stockHistoryChartInstance = null;
+
+    function getChangeForTf(s) {
+      if (state.timeframe === "5d") return s.chg5d;
+      if (state.timeframe === "20d") return s.chg20d;
+      return s.chg1d;
+    }
+
+    function computeScore(s) {
+      const w = state.weights;
+      const totalW = (w.momentum + w.volume + w.ipo + w.growth) || 1;
+      const periods = [[s.chg1d, .30], [s.chg5d, .35], [s.chg20d, .35]].filter(([v]) => Number.isFinite(v));
+      const blended = periods.reduce((sum, [v,w]) => sum + v*w, 0) / (periods.reduce((sum, [,w]) => sum + w, 0) || 1);
+      const momScore = Math.max(0, Math.min(100, ((blended + 15) / 45) * 100));
+      const volScore = Math.max(0, Math.min(100, Math.min(55, (s.volRatio / 3) * 55) + Math.min(45, (s.turnoverWan / 8000) * 45)));
+      return Math.round((momScore * w.momentum + volScore * w.volume + s.ipoScore * w.ipo + s.growthScore * w.growth) / totalW);
+    }
+
+    function escapeHtml(value) {
+      const el = document.createElement("span");
+      el.textContent = value ?? "";
+      return el.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    }
+    function fmtPct(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return "--";
+      return `${v > 0 ? "+" : ""}${Number(v).toFixed(2)}%`;
+    }
+    function pctClass(v) {
+      if (v === null || v === undefined) return "tw-flat";
+      return v > 0 ? "tw-up" : v < 0 ? "tw-down" : "tw-flat";
+    }
+    function fmtTurnover(w) {
+      return w >= 10000 ? `${(w / 10000).toFixed(2)} 億` : `${Math.round(w).toLocaleString()} 萬`;
+    }
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+    }
+
+    async function loadData() {
+      const banner = document.getElementById("error-banner");
+      banner.classList.add("hidden");
+      try {
+        const res = await fetch(`./data.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        payload = await res.json();
+        stocks = payload.stocks || [];
+        const m = payload.meta || {};
+        document.getElementById("meta-date-badge").textContent = `資料日 ${m.tradeDate || "--"}`;
+        document.getElementById("meta-subtitle").textContent = `最後更新：${m.updatedAt || "--"} · 來源：櫃買中心 OpenAPI`;
+        document.getElementById("kpi-total").textContent = String(m.totalRegistered || stocks.length);
+        document.getElementById("kpi-updown").textContent = `${m.summaryDate || ""} 上漲 ${m.increaseCount ?? "--"} 家 / 下跌 ${m.decreaseCount ?? "--"} 家`;
+        document.getElementById("kpi-applicants").textContent = String(m.applicantCount ?? 0);
+        document.getElementById("ipo-count-badge").textContent = String(m.applicantCount ?? 0);
+        document.getElementById("kpi-days").textContent = String(m.historyDays ?? 1);
+        renderAll();
+      } catch (err) {
+        banner.textContent = `無法載入 data.json（${err.message}）。請確認已透過 GitHub Pages 或本機 HTTP 伺服器開啟，並已執行 scripts/fetch_esb.py 產生資料檔。`;
+        banner.classList.remove("hidden");
+      }
+    }
+
+    function getFiltered() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return stocks
+        .map(s => ({ ...s, score: computeScore(s) }))
+        .filter(s => {
+          if (s.turnoverWan < state.minTurnoverWan) return false;
+          if (state.preset !== "all" && !(s.dnaTags || []).includes(state.preset)) return false;
+          if (q && !`${s.code} ${s.name} ${s.sector} ${s.ipoStage}`.toLowerCase().includes(q)) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const dir = state.sortDir === "asc" ? 1 : -1;
+          if (state.sortBy === "code") return a.code.localeCompare(b.code) * dir;
+          if (state.sortBy === "change") return (getChangeForTf(a) - getChangeForTf(b)) * dir;
+          const va = a[state.sortBy] ?? -999999;
+          const vb = b[state.sortBy] ?? -999999;
+          return (va - vb) * dir;
+        });
+    }
+
+    function renderScanner() {
+      const filtered = getFiltered();
+      document.getElementById("kpi-matched").textContent = String(filtered.length);
+      document.getElementById("kpi-filter-desc").textContent = `日成交額 ≥ ${state.minTurnoverWan.toLocaleString()} 萬`;
+      document.getElementById("th-change-label").textContent =
+        state.timeframe === "1d" ? "1日漲跌" : state.timeframe === "5d" ? "5日累積" : "20日趨勢";
+
+      const tbody = document.getElementById("screener-tbody");
+      const showRows = filtered;
+      tbody.innerHTML = showRows.length === 0
+        ? `<tr><td colspan="8" class="py-10 text-center text-slate-400">沒有符合條件的興櫃股，請調低流動性下限或更換濾網。</td></tr>`
+        : showRows.map(s => {
+          const chg = getChangeForTf(s);
+          const isStar = state.watchlist.has(s.code);
+          return `
+            <tr class="hover:bg-blue-50/40 cursor-pointer" data-row-code="${escapeHtml(s.code)}">
+              <td class="py-2.5 pl-4 pr-2">
+                <button type="button" data-star-code="${escapeHtml(s.code)}" class="star-btn p-1 rounded hover:bg-slate-200/70">
+                  <i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-300"}"></i>
+                </button>
+              </td>
+              <td class="py-2.5 px-2">
+                <div class="font-bold text-slate-900">${escapeHtml(s.code)} ${escapeHtml(s.name)}${s.isWarning ? ' <span class="text-[10px] px-1 rounded bg-red-100 text-red-700">注意</span>' : ''}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(s.sector)}</div>
+              </td>
+              <td class="py-2.5 px-2 text-right font-semibold tabular-nums">${s.price.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right font-bold tabular-nums ${pctClass(chg)}">${fmtPct(chg)}</td>
+              <td class="py-2.5 px-2 text-right tabular-nums text-slate-700">${fmtTurnover(s.turnoverWan)}</td>
+              <td class="py-2.5 px-2 text-right tabular-nums font-medium ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</td>
+              <td class="py-2.5 px-2"><span class="text-[11px] px-2 py-0.5 rounded-full border ${s.ipoScore >= 75 ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-slate-100 text-slate-600 border-slate-200"}">${escapeHtml(s.ipoStage)}</span></td>
+              <td class="py-2.5 pl-2 pr-4 text-right"><span class="inline-flex items-center justify-center w-9 py-0.5 rounded text-xs font-bold ${s.score >= 70 ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-800"}">${s.score}</span></td>
+            </tr>
+          `;
+        }).join("");
+
+      if (!window.Chart) {
+        if (document.getElementById("momentumChart")) document.getElementById("momentumChart").parentElement.textContent = "暫時無法載入圖表，請使用下方清單。";
+        return;
+      }
+      const canvas = document.getElementById("momentumChart");
+      if (momentumChartInstance) { momentumChartInstance.destroy(); momentumChartInstance = null; }
+      const topBubble = filtered.filter(s => Number.isFinite(getChangeForTf(s))).sort((a, b) => b.turnoverWan - a.turnoverWan).slice(0, 40);
+      const pts = topBubble.map(s => ({
+        x: getChangeForTf(s),
+        y: s.volRatio,
+        r: Math.max(5, Math.min(18, Math.sqrt(s.turnoverWan / 70))),
+        stock: s
+      }));
+      momentumChartInstance = new Chart(canvas.getContext("2d"), {
+        type: "bubble",
+        data: {
+          datasets: [{
+            data: pts,
+            backgroundColor: pts.map(p => p.x >= 0 ? "rgba(220,38,38,0.55)" : "rgba(22,163,74,0.55)"),
+            borderColor: pts.map(p => p.x >= 0 ? "#b91c1c" : "#15803d"),
+            borderWidth: 1.5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_e, els) => { if (els[0]) openStockModal(pts[els[0].index].stock.code); },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (c) => {
+                  const s = c.raw.stock;
+                  return `${escapeHtml(s.code)} ${escapeHtml(s.name)}｜漲跌 ${fmtPct(c.raw.x)}｜量比 ${s.volRatio}x｜成交額 ${fmtTurnover(s.turnoverWan)}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { title: { display: true, text: "區間漲跌幅 (%)" }, grid: { color: c => c.tick.value === 0 ? "#94a3b8" : "#f1f5f9" } },
+            y: { title: { display: true, text: "成交量比（倍）" }, beginAtZero: true }
+          }
+        }
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderIpoBoard() {
+      const pipe = (payload && payload.ipoPipeline) || { approved: [], reviewing: [], applying: [] };
+      const q = state.ipoSearch.trim().toLowerCase();
+      const cols = [
+        { title: "已送件申請上櫃", badge: "bg-blue-100 text-blue-800", items: pipe.applying || [] },
+        { title: "已有審議紀錄", badge: "bg-purple-100 text-purple-800", items: pipe.reviewing || [] },
+        { title: "已同意契約・待掛牌", badge: "bg-amber-100 text-amber-800", items: pipe.approved || [] },
+        { title: "歷史紀錄・已掛牌或撤件", badge: "bg-slate-100 text-slate-700", items: pipe.closed || [] }
+      ];
+      document.getElementById("ipo-columns").innerHTML = cols.map(c => {
+        const list = c.items.filter(it => !q || `${escapeHtml(it.name)} ${escapeHtml(it.note)}`.toLowerCase().includes(q));
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
+            <div class="p-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">${c.title}</h3>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full ${c.badge}">${list.length}</span>
+            </div>
+            <div class="p-3 space-y-2 max-h-[460px] overflow-y-auto">
+              ${list.length === 0 ? `<div class="text-xs text-slate-400 text-center py-6">目前無符合資料</div>` :
+                list.map(it => `
+                  <div class="p-2.5 rounded-lg border ${it.highlight ? "bg-amber-50/60 border-amber-200" : "bg-slate-50 border-slate-200"}">
+                    <div class="text-xs font-bold text-slate-900">${escapeHtml(it.name)}</div>
+                    <div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(it.note)}</div>
+                  </div>`).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderDnaTop() {
+      const top = stocks.filter(s => s.turnoverWan >= 300).map(s => ({ ...s, score: computeScore(s) }))
+        .sort((a, b) => b.score - a.score).slice(0, 10);
+      document.getElementById("dna-top-list").innerHTML = top.map((s, i) => `
+        <div data-inspect="${escapeHtml(s.code)}" class="inspect-trigger flex items-center justify-between p-2.5 rounded-lg border border-slate-200 hover:bg-blue-50/40 cursor-pointer">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i < 3 ? "bg-amber-500 text-white" : "bg-slate-200 text-slate-700"}">${i + 1}</span>
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(s.code)} ${escapeHtml(s.name)} <span class="font-normal text-slate-500">· ${escapeHtml(s.sector)}</span></div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(s.ipoStage)} · 成交額 ${fmtTurnover(s.turnoverWan)} · 營收YoY ${fmtPct(s.revYoy)}</div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-sm font-bold text-blue-700">${s.score} 分</div>
+            <div class="text-[11px] font-semibold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderWatchlist() {
+      document.getElementById("watchlist-badge").textContent = String(state.watchlist.size);
+      const list = stocks.filter(s => state.watchlist.has(s.code)).map(s => ({ ...s, score: computeScore(s) }));
+      const el = document.getElementById("watchlist-container");
+      el.innerHTML = list.length === 0
+        ? `<div class="col-span-full bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-400">尚未加入追蹤股，請在「價量動能雷達」點擊星號加入。</div>`
+        : list.map(s => `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex justify-between items-start">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">${escapeHtml(s.code)} ${escapeHtml(s.name)}</h3>
+                <p class="text-[11px] text-slate-500">${escapeHtml(s.sector)} · ${escapeHtml(s.ipoStage)}</p>
+              </div>
+              <button type="button" data-star-code="${escapeHtml(s.code)}" class="star-btn p-1"><i data-lucide="star" class="w-4 h-4 fill-amber-400 text-amber-500"></i></button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2 text-xs">
+              <div><div class="text-[10px] text-slate-500">均價</div><div class="font-bold">${s.price.toFixed(2)}</div></div>
+              <div><div class="text-[10px] text-slate-500">1日漲跌</div><div class="font-bold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div></div>
+              <div><div class="text-[10px] text-slate-500">營收YoY</div><div class="font-bold ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</div></div>
+            </div>
+            <button type="button" data-inspect="${escapeHtml(s.code)}" class="inspect-trigger w-full py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 transition">檢視詳情</button>
+          </div>
+        `).join("");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openStockModal(code) {
+      const s = stocks.find(x => x.code === code);
+      if (!s) return;
+      state.selectedStockCode = code;
+      document.getElementById("modal-title").textContent = `${s.code} ${s.name}`;
+      document.getElementById("modal-sector").textContent = s.sector;
+      document.getElementById("modal-ipo-badge").textContent = `IPO 進度：${s.ipoStage}`;
+      const isStar = state.watchlist.has(code);
+      document.getElementById("modal-star-btn").innerHTML = `<i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-400"}"></i>`;
+      document.getElementById("modal-metrics").innerHTML = `
+        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">當日均價</div><div class="text-base font-bold">${s.price.toFixed(2)}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">1D / 5D / 20D</div><div class="text-xs font-bold mt-1 ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)} / ${fmtPct(s.chg5d)} / ${fmtPct(s.chg20d)}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">日成交額 / 量比</div><div class="text-sm font-bold">${fmtTurnover(s.turnoverWan)} (${s.volRatio}x)</div></div>
+        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">月營收 YoY</div><div class="text-base font-bold ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</div></div>
+      `;
+      document.getElementById("modal-catalysts").innerHTML = (s.catalysts || [])
+        .map(c => `<div class="p-2 rounded-lg bg-slate-50 border border-slate-100">• ${escapeHtml(c)}</div>`).join("");
+      document.getElementById("stock-modal").classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+
+      if (!window.Chart) {
+        document.getElementById("stockHistoryChart").parentElement.classList.add("hidden");
+        return;
+      }
+      const canvas = document.getElementById("stockHistoryChart");
+      if (stockHistoryChartInstance) { stockHistoryChartInstance.destroy(); stockHistoryChartInstance = null; }
+      const hist = s.history && s.history.length ? s.history : [{ d: payload?.meta?.tradeDate || "今日", p: s.price, v: s.volLots }];
+      stockHistoryChartInstance = new Chart(canvas.getContext("2d"), {
+        data: {
+          labels: hist.map(x => x.d),
+          datasets: [
+            { type: "line", label: "均價", data: hist.map(x => x.p), borderColor: "#dc2626", borderWidth: 2, yAxisID: "yP" },
+            { type: "bar", label: "成交張數", data: hist.map(x => x.v), backgroundColor: "rgba(59,130,246,0.3)", yAxisID: "yV" }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { yP: { position: "left" }, yV: { position: "right", display: false, beginAtZero: true } } }
+      });
+    }
+
+    function toggleWatchlist(code) {
+      if (state.watchlist.has(code)) { state.watchlist.delete(code); showToast(`已移除 ${code}`); }
+      else { state.watchlist.add(code); showToast(`已加入追蹤 ${code}`); }
+      saveWatchlist();
+      renderAll();
+      if (state.selectedStockCode === code) {
+        const isStar = state.watchlist.has(code);
+        document.getElementById("modal-star-btn").innerHTML = `<i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-400"}"></i>`;
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    function renderAll() {
+      renderScanner();
+      renderIpoBoard();
+      renderDnaTop();
+      renderWatchlist();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
+      state.activeTab = btn.dataset.tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.activeTab ? "true" : "false"));
+      ["scanner", "ipo", "dna", "watchlist"].forEach(id => document.getElementById(`panel-${id}`).classList.toggle("hidden", id !== state.activeTab));
+      renderAll();
+    }));
+
+    document.querySelectorAll(".tf-btn").forEach(btn => btn.addEventListener("click", () => {
+      const field = "chg" + btn.dataset.tf;
+      if (!stocks.some(s => Number.isFinite(s[field]))) {
+        showToast("歷史資料累積中，尚無此期間的漲跌幅");
+        return;
+      }
+      state.timeframe = btn.dataset.tf;
+      document.querySelectorAll(".tf-btn").forEach(b => {
+        b.className = `tf-btn px-3 py-1.5 rounded-md text-xs font-semibold ${b.dataset.tf === state.timeframe ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`;
+      });
+      renderScanner();
+    }));
+
+    document.querySelectorAll(".preset-btn").forEach(btn => btn.addEventListener("click", () => {
+      state.preset = btn.dataset.preset;
+      document.querySelectorAll(".preset-btn").forEach(b => {
+        b.className = `preset-btn px-2.5 py-1 rounded-full text-xs font-medium ${b.dataset.preset === state.preset ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700"}`;
+      });
+      renderScanner();
+    }));
+
+    document.getElementById("slider-turnover").addEventListener("input", e => {
+      state.minTurnoverWan = Number(e.target.value) || 0;
+      document.getElementById("label-turnover").textContent = `${state.minTurnoverWan.toLocaleString()} 萬`;
+      renderScanner();
+    });
+    document.getElementById("input-search").addEventListener("input", e => { state.searchQuery = e.target.value; renderScanner(); });
+    document.getElementById("input-ipo-search").addEventListener("input", e => { state.ipoSearch = e.target.value; renderIpoBoard(); });
+    document.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
+      const k = th.dataset.sort;
+      state.sortDir = (state.sortBy === k && state.sortDir === "desc") ? "asc" : "desc";
+      state.sortBy = k;
+      renderScanner();
+    }));
+    ["momentum", "volume", "ipo", "growth"].forEach(k => {
+      document.getElementById(`w-${k}`).addEventListener("input", e => {
+        state.weights[k] = Number(e.target.value);
+        document.getElementById(`w-val-${k}`).textContent = `${state.weights[k]}%`;
+        renderDnaTop();
+        renderScanner();
+      });
+    });
+
+    document.body.addEventListener("click", e => {
+      const star = e.target.closest(".star-btn");
+      if (star) { e.stopPropagation(); toggleWatchlist(star.dataset.starCode); return; }
+      const insp = e.target.closest(".inspect-trigger");
+      if (insp) { openStockModal(insp.dataset.inspect); return; }
+      const row = e.target.closest("tr[data-row-code]");
+      if (row) openStockModal(row.dataset.rowCode);
+    });
+
+    document.getElementById("modal-close-btn").addEventListener("click", () => document.getElementById("stock-modal").classList.add("hidden"));
+    document.getElementById("stock-modal").addEventListener("click", e => { if (e.target.id === "stock-modal") e.target.classList.add("hidden"); });
+    document.getElementById("modal-star-btn").addEventListener("click", () => { if (state.selectedStockCode) toggleWatchlist(state.selectedStockCode); });
+    document.getElementById("btn-reload").addEventListener("click", loadData);
+    document.getElementById("btn-copy-watchlist").addEventListener("click", () => {
+      const list = stocks.filter(s => state.watchlist.has(s.code));
+      if (!list.length) return showToast("追蹤清單為空");
+      const txt = `【台股興櫃追蹤清單 ${payload?.meta?.tradeDate || ""}】\n` + list.map(s =>
+        `- ${s.code} ${s.name}｜均價 ${s.price.toFixed(2)} (${fmtPct(s.chg1d)})｜成交額 ${fmtTurnover(s.turnoverWan)}｜營收YoY ${fmtPct(s.revYoy)}｜${s.ipoStage}`
+      ).join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => showToast("已複製追蹤摘要"));
+      else { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); showToast("已複製追蹤摘要"); }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (window.lucide) lucide.createIcons();
+      loadData();
+    });
+  </script>
+</body>
+</html>
