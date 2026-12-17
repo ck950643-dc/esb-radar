@@ -23,6 +23,7 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media (max-width: 639px) { .tf-btn { padding-inline: 0.1rem; white-space: nowrap; } }
   </style>
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
@@ -125,14 +126,14 @@
 
       <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
         <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>已累積歷史天數</span>
+          <span>價量歷史區間</span>
           <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-500"></i>
         </div>
         <div class="mt-1.5 flex items-baseline gap-2">
           <span id="kpi-days" class="text-2xl font-bold text-emerald-700">--</span>
           <span class="text-xs text-slate-500">個交易日</span>
         </div>
-        <div class="mt-1 text-[11px] text-slate-500">累積 6／21 筆後顯示 5／20 日漲跌</div>
+        <div id="history-range" class="mt-1 text-[11px] text-slate-500"></div>
       </div>
     </section>
 
@@ -140,10 +141,11 @@
     <section id="panel-scanner" class="space-y-4">
       <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg">
-            <button type="button" data-tf="1d" class="tf-btn px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm">1 日異動</button>
-            <button type="button" data-tf="5d" class="tf-btn px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">5 日累積</button>
-            <button type="button" data-tf="20d" class="tf-btn px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">20 日趨勢</button>
+          <div class="grid grid-cols-4 text-center bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
+            <button type="button" data-tf="1d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm">1 日異動</button>
+            <button type="button" data-tf="5d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">5 日累積</button>
+            <button type="button" data-tf="20d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">20 日趨勢</button>
+            <button type="button" data-tf="60d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">60 日趨勢</button>
           </div>
           <div class="relative flex-1 min-w-[200px] max-w-xs">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
@@ -172,7 +174,7 @@
       <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
         <div class="mb-3">
           <h2 class="text-sm font-bold text-slate-900">價量共振象限圖（前 40 檔高成交額標的）</h2>
-          <p class="text-xs text-slate-500">點擊氣泡查看個股。量比以過去最多 20 個有成交日計算，尚無基期時暫以 1 倍表示。</p>
+          <p class="text-xs text-slate-500">點擊氣泡查看個股。量比以過去 20 個交易日內的有量日均量計算，尚無基期時暫以 1 倍表示。</p>
         </div>
         <div class="relative h-72 w-full">
           <canvas id="momentumChart"></canvas>
@@ -289,8 +291,9 @@
       <div class="p-5 space-y-4">
         <div id="modal-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
         <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
-          <div class="text-xs font-bold text-slate-800 mb-2">已累積交易日均價與成交量走勢</div>
+          <div class="text-xs font-bold text-slate-800 mb-2">近 60 個交易日 · 均價（元）與成交量（張）</div>
           <div class="relative h-56 w-full"><canvas id="stockHistoryChart"></canvas></div>
+          <p id="history-detail" class="mt-2 text-[11px] text-slate-500"></p>
         </div>
         <div>
           <h4 class="text-xs font-bold text-slate-800 mb-2">營收、IPO 與注意資訊摘要</h4>
@@ -332,6 +335,7 @@
     let stockHistoryChartInstance = null;
 
     function getChangeForTf(s) {
+      if (state.timeframe === "60d") return s.chg60d;
       if (state.timeframe === "5d") return s.chg5d;
       if (state.timeframe === "20d") return s.chg20d;
       return s.chg1d;
@@ -342,7 +346,7 @@
       const totalW = (w.momentum + w.volume + w.ipo + w.growth) || 1;
       const periods = [[s.chg1d, .30], [s.chg5d, .35], [s.chg20d, .35]].filter(([v]) => Number.isFinite(v));
       const blended = periods.reduce((sum, [v,w]) => sum + v*w, 0) / (periods.reduce((sum, [,w]) => sum + w, 0) || 1);
-      const momScore = Math.max(0, Math.min(100, ((blended + 15) / 45) * 100));
+      const momScore = !periods.length ? 0 : Math.max(0, Math.min(100, ((blended + 15) / 45) * 100));
       const volScore = Math.max(0, Math.min(100, Math.min(55, (s.volRatio / 3) * 55) + Math.min(45, (s.turnoverWan / 8000) * 45)));
       return Math.round((momScore * w.momentum + volScore * w.volume + s.ipoScore * w.ipo + s.growthScore * w.growth) / totalW);
     }
@@ -381,12 +385,13 @@
         stocks = payload.stocks || [];
         const m = payload.meta || {};
         document.getElementById("meta-date-badge").textContent = `資料日 ${m.tradeDate || "--"}`;
-        document.getElementById("meta-subtitle").textContent = `最後更新：${m.updatedAt || "--"} · 來源：櫃買中心 OpenAPI`;
+        document.getElementById("meta-subtitle").textContent = `最後更新：${m.updatedAt || "--"} · 來源：櫃買中心 OpenAPI、歷史日行情表`;
         document.getElementById("kpi-total").textContent = String(m.totalRegistered || stocks.length);
         document.getElementById("kpi-updown").textContent = `${m.summaryDate || ""} 上漲 ${m.increaseCount ?? "--"} 家 / 下跌 ${m.decreaseCount ?? "--"} 家`;
         document.getElementById("kpi-applicants").textContent = String(m.applicantCount ?? 0);
         document.getElementById("ipo-count-badge").textContent = String(m.applicantCount ?? 0);
         document.getElementById("kpi-days").textContent = String(m.historyDays ?? 1);
+        document.getElementById("history-range").textContent = [m.historyStart, m.tradeDate].filter(Boolean).join(" 至 ");
         renderAll();
       } catch (err) {
         banner.textContent = `無法載入 data.json（${err.message}）。請確認已透過 GitHub Pages 或本機 HTTP 伺服器開啟，並已執行 scripts/fetch_esb.py 產生資料檔。`;
@@ -407,7 +412,11 @@
         .sort((a, b) => {
           const dir = state.sortDir === "asc" ? 1 : -1;
           if (state.sortBy === "code") return a.code.localeCompare(b.code) * dir;
-          if (state.sortBy === "change") return (getChangeForTf(a) - getChangeForTf(b)) * dir;
+          if (state.sortBy === "change") {
+            const x = getChangeForTf(a), y = getChangeForTf(b);
+            if (x == null || y == null) return Number(x == null) - Number(y == null);
+            return (x - y) * dir;
+          }
           const va = a[state.sortBy] ?? -999999;
           const vb = b[state.sortBy] ?? -999999;
           return (va - vb) * dir;
@@ -419,7 +428,7 @@
       document.getElementById("kpi-matched").textContent = String(filtered.length);
       document.getElementById("kpi-filter-desc").textContent = `日成交額 ≥ ${state.minTurnoverWan.toLocaleString()} 萬`;
       document.getElementById("th-change-label").textContent =
-        state.timeframe === "1d" ? "1日漲跌" : state.timeframe === "5d" ? "5日累積" : "20日趨勢";
+        parseInt(state.timeframe, 10) + " 日漲跌";
 
       const tbody = document.getElementById("screener-tbody");
       const showRows = filtered;
@@ -439,7 +448,7 @@
                 <div class="font-bold text-slate-900">${escapeHtml(s.code)} ${escapeHtml(s.name)}${s.isWarning ? ' <span class="text-[10px] px-1 rounded bg-red-100 text-red-700">注意</span>' : ''}</div>
                 <div class="text-[11px] text-slate-500">${escapeHtml(s.sector)}</div>
               </td>
-              <td class="py-2.5 px-2 text-right font-semibold tabular-nums">${s.price.toFixed(2)}</td>
+              <td class="py-2.5 px-2 text-right font-semibold tabular-nums">${s.chg1d == null ? "--" : s.price.toFixed(2)}</td>
               <td class="py-2.5 px-2 text-right font-bold tabular-nums ${pctClass(chg)}">${fmtPct(chg)}</td>
               <td class="py-2.5 px-2 text-right tabular-nums text-slate-700">${fmtTurnover(s.turnoverWan)}</td>
               <td class="py-2.5 px-2 text-right tabular-nums font-medium ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</td>
@@ -562,7 +571,7 @@
               <button type="button" data-star-code="${escapeHtml(s.code)}" class="star-btn p-1"><i data-lucide="star" class="w-4 h-4 fill-amber-400 text-amber-500"></i></button>
             </div>
             <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2 text-xs">
-              <div><div class="text-[10px] text-slate-500">均價</div><div class="font-bold">${s.price.toFixed(2)}</div></div>
+              <div><div class="text-[10px] text-slate-500">均價</div><div class="font-bold">${s.chg1d == null ? "--" : s.price.toFixed(2)}</div></div>
               <div><div class="text-[10px] text-slate-500">1日漲跌</div><div class="font-bold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div></div>
               <div><div class="text-[10px] text-slate-500">營收YoY</div><div class="font-bold ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</div></div>
             </div>
@@ -582,11 +591,17 @@
       const isStar = state.watchlist.has(code);
       document.getElementById("modal-star-btn").innerHTML = `<i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-400"}"></i>`;
       document.getElementById("modal-metrics").innerHTML = `
-        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">當日均價</div><div class="text-base font-bold">${s.price.toFixed(2)}</div></div>
-        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">1D / 5D / 20D</div><div class="text-xs font-bold mt-1 ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)} / ${fmtPct(s.chg5d)} / ${fmtPct(s.chg20d)}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">${s.chg1d == null ? "無成交 · 前均價" : "當日均價"}</div><div class="text-base font-bold">${s.price.toFixed(2)}</div></div>
+        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">1 日漲跌</div><div class="text-base font-bold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div></div>
         <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">日成交額 / 量比</div><div class="text-sm font-bold">${fmtTurnover(s.turnoverWan)} (${s.volRatio}x)</div></div>
         <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">月營收 YoY</div><div class="text-base font-bold ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</div></div>
       `;
+      document.getElementById("modal-metrics").insertAdjacentHTML("beforeend",
+        '<div class="col-span-full grid grid-cols-3 divide-x border-y py-2 text-center">' +
+        [5,20,60].map(n => {
+          const value = s["chg"+n+"d"], base = payload.meta.baseDates?.[n];
+          return `<div><div class="text-xs text-slate-600">${n} 日漲跌</div><strong class="text-base ${pctClass(value)}">${fmtPct(value)}</strong><div class="text-[10px] text-slate-500">基期 ${escapeHtml(base || "--")}</div></div>`;
+        }).join("") + '</div>');
       document.getElementById("modal-catalysts").innerHTML = (s.catalysts || [])
         .map(c => `<div class="p-2 rounded-lg bg-slate-50 border border-slate-100">• ${escapeHtml(c)}</div>`).join("");
       document.getElementById("stock-modal").classList.remove("hidden");
@@ -599,15 +614,17 @@
       const canvas = document.getElementById("stockHistoryChart");
       if (stockHistoryChartInstance) { stockHistoryChartInstance.destroy(); stockHistoryChartInstance = null; }
       const hist = s.history && s.history.length ? s.history : [{ d: payload?.meta?.tradeDate || "今日", p: s.price, v: s.volLots }];
+      document.getElementById("history-detail").textContent =
+        `${hist[0].d} 至 ${hist[hist.length-1].d}，共 ${hist.length} 筆。無成交日均價留空。漲跌幅按未還原均價計算，缺少起訖價格時顯示 --。`;
       stockHistoryChartInstance = new Chart(canvas.getContext("2d"), {
         data: {
           labels: hist.map(x => x.d),
           datasets: [
-            { type: "line", label: "均價", data: hist.map(x => x.p), borderColor: "#dc2626", borderWidth: 2, yAxisID: "yP" },
-            { type: "bar", label: "成交張數", data: hist.map(x => x.v), backgroundColor: "rgba(59,130,246,0.3)", yAxisID: "yV" }
+            { type: "line", label: "均價（元）", pointRadius: 1.5, data: hist.map(x => x.p), borderColor: "#dc2626", borderWidth: 2, yAxisID: "yP" },
+            { type: "bar", label: "成交量（張）", data: hist.map(x => x.v), backgroundColor: "rgba(59,130,246,0.3)", yAxisID: "yV" }
           ]
         },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { yP: { position: "left" }, yV: { position: "right", display: false, beginAtZero: true } } }
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { legend: { display: true, labels: { boxWidth: 12 } } }, scales: { x: { ticks: { maxTicksLimit: 6, maxRotation: 0, callback(i) {return this.getLabelForValue(i).slice(5)} } }, yP: { position: "left" }, yV: { position: "right", grid: {drawOnChartArea:false}, beginAtZero: true } } }
       });
     }
 
@@ -645,7 +662,7 @@
       }
       state.timeframe = btn.dataset.tf;
       document.querySelectorAll(".tf-btn").forEach(b => {
-        b.className = `tf-btn px-3 py-1.5 rounded-md text-xs font-semibold ${b.dataset.tf === state.timeframe ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`;
+        b.className = `tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold ${b.dataset.tf === state.timeframe ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`;
       });
       renderScanner();
     }));
@@ -697,7 +714,7 @@
       const list = stocks.filter(s => state.watchlist.has(s.code));
       if (!list.length) return showToast("追蹤清單為空");
       const txt = `【台股興櫃追蹤清單 ${payload?.meta?.tradeDate || ""}】\n` + list.map(s =>
-        `- ${s.code} ${s.name}｜均價 ${s.price.toFixed(2)} (${fmtPct(s.chg1d)})｜成交額 ${fmtTurnover(s.turnoverWan)}｜營收YoY ${fmtPct(s.revYoy)}｜${s.ipoStage}`
+        `- ${s.code} ${s.name}｜均價 ${s.chg1d == null ? "--" : s.price.toFixed(2)} (${fmtPct(s.chg1d)})｜成交額 ${fmtTurnover(s.turnoverWan)}｜營收YoY ${fmtPct(s.revYoy)}｜${s.ipoStage}`
       ).join("\n");
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => showToast("已複製追蹤摘要"));
       else { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); showToast("已複製追蹤摘要"); }

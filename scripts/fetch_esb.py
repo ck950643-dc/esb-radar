@@ -88,6 +88,36 @@ def load_history() -> dict:
     return {"dates": [], "by_code": {}}
 
 
+def apply_history(payload, history):
+    """Use the same exchange dates for every ticker. No synthetic prices."""
+    dates = history["dates"]
+    assert dates[-1] == payload["meta"]["tradeDate"]
+    visible = dates[-60:]
+    payload["meta"].update(historyDays=len(visible), historyStart=visible[0],
+                           baseDates={str(n): dates[-n-1] if len(dates)>n else None
+                                      for n in (5, 20, 60)})
+    for s in payload["stocks"]:
+        lookup = {pt["d"]: pt for pt in history["by_code"].get(s["code"], [])}
+        last = lookup[dates[-1]]
+        if not last["p"]:
+            s["chg1d"] = None
+        for n in (5, 20, 60):
+            base = lookup.get(dates[-n-1], {}).get("p") if len(dates)>n else None
+            s[f"chg{n}d"] = (round((last["p"]/base-1)*100, 2)
+                             if last["p"] and base else None)
+        past = [lookup[d]["v"] for d in dates[-21:-1] if d in lookup and lookup[d]["v"] > 0]
+        s["volRatio"] = round(last["v"] * len(past) / sum(past), 2) if past else 1.0
+        s["volLots"] = last["v"]
+        s["turnoverWan"] = last["t"]
+        s["dnaTags"] = [tag for tag in s["dnaTags"] if tag == "lingjia"]
+        if s["ipoScore"] >= 75 or last["t"] >= 5000:
+            s["dnaTags"].append("shantaishi")
+        if s["volRatio"] >= 2 or last["t"] >= 3000:
+            s["dnaTags"].append("volume_surge")
+        s["history"] = [lookup[d] for d in visible if d in lookup]
+    return payload
+
+
 def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
@@ -154,12 +184,15 @@ def main():
 
         series = by_code.get(code, [])
         series = [pt for pt in series if pt.get("d") != trade_date]
-        series.append({"d": trade_date, "p": round(price, 2), "v": round(vol_shares / 1000.0, 2), "t": turnover_wan})
+        series.append({"d": trade_date, "p": round(avg_price, 2) if vol_shares > 0 and avg_price > 0 else None,
+                       "v": round(vol_shares / 1000.0, 3), "t": turnover_wan})
         series = sorted(series, key=lambda x: x["d"])[-MAX_HISTORY_DAYS:]
         by_code[code] = series
 
+    by_code = {k: [pt for pt in v if pt["d"] >= dates[0]]
+               for k, v in by_code.items() if v and v[-1]["d"] >= dates[0]}
     history = {"dates": dates, "by_code": by_code}
-    HISTORY_FILE.write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
+    HISTORY_FILE.write_text(json.dumps(history, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 
     # Build enriched stock records
     stocks = []
@@ -178,19 +211,6 @@ def main():
         turnover_wan = round((vol_shares * price) / 10000.0, 1)
 
         chg1d = round(((price - prev_avg) / prev_avg) * 100.0, 2) if (prev_avg > 0 and price > 0) else 0.0
-
-        # Multi-day calculations from accumulated history
-        series = by_code.get(code, [])
-        def change(days):
-            if len(series) <= days or series[-days - 1]["p"] <= 0 or price <= 0:
-                return None
-            return round((price / series[-days - 1]["p"] - 1) * 100, 2)
-
-        chg5d, chg20d = change(5), change(20)
-
-        past_vols = [pt["v"] for pt in series[:-1][-20:] if pt["v"] > 0]
-        avg_vol_20d = (sum(past_vols) / len(past_vols)) if past_vols else vol_lots
-        vol_ratio = round(vol_lots / avg_vol_20d, 2) if avg_vol_20d > 0 else 1.0
 
         # Revenue & sector info
         rev = rev_map.get(code, {})
@@ -215,11 +235,6 @@ def main():
         dna_tags = []
         if (rev_yoy is not None and rev_yoy >= 30) or (rev_cum_yoy is not None and rev_cum_yoy >= 25):
             dna_tags.append("lingjia")
-        if ipo_score >= 75 or turnover_wan >= 5000:
-            dna_tags.append("shantaishi")
-        if vol_ratio >= 2.0 or turnover_wan >= 3000:
-            dna_tags.append("volume_surge")
-
         # Catalysts list
         catalysts = []
         if app_row:
@@ -252,11 +267,8 @@ def main():
             "price": round(price, 2),
             "prevAvg": round(prev_avg, 2),
             "chg1d": chg1d,
-            "chg5d": chg5d,
-            "chg20d": chg20d,
             "volLots": vol_lots,
             "turnoverWan": turnover_wan,
-            "volRatio": vol_ratio,
             "revYoy": round(rev_yoy, 2) if rev_yoy is not None else None,
             "revCumYoy": round(rev_cum_yoy, 2) if rev_cum_yoy is not None else None,
             "ipoStage": ipo_stage,
@@ -265,7 +277,6 @@ def main():
             "dnaTags": dna_tags,
             "isWarning": code in warn_map,
             "catalysts": catalysts,
-            "history": series[-20:]
         })
 
     # IPO pipeline grouped stages
@@ -323,7 +334,8 @@ def main():
         "ipoPipeline": ipo_pipeline
     }
 
-    OUTPUT_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    apply_history(payload, history)
+    OUTPUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     print(f"Success! Trade date={trade_date}, stocks={len(stocks)}, history_days={len(dates)}, applicants={len(applicants)}")
 
 
