@@ -1,729 +1,90 @@
-<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>台股興櫃潛力觀測站 | ESB Radar</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <style>
-    body {
-      font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
-      background-color: #f8fafc;
-      color: #0f172a;
-    }
-    .tw-up { color: #dc2626; }
-    .tw-down { color: #16a34a; }
-    .tw-flat { color: #64748b; }
-    .tab-btn[aria-selected="true"] {
-      color: #1e3a8a;
-      border-bottom-color: #2563eb;
-      background-color: #eff6ff;
-    }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    @media (max-width: 639px) { .tf-btn { padding-inline: 0.1rem; white-space: nowrap; } }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col overflow-x-hidden">
-  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
-          <i data-lucide="radar" class="w-5 h-5 text-white"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">台股興櫃潛力觀測站</h1>
-            <span id="meta-date-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
-              資料載入中...
-            </span>
-          </div>
-          <p id="meta-subtitle" class="text-xs text-slate-400 truncate">
-            串接櫃買中心 OpenAPI · 週一至週五 16:30 排程更新
-          </p>
-        </div>
-      </div>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="台灣興櫃價量排行、個股財務研究、掛牌進度與 IPO 行事曆。"><meta name="application-name" content="ESB Radar v5"><title>ESB Radar ｜ 興櫃與 IPO 研究</title><style>*{box-sizing:border-box}body{margin:0;color:#152f48;background:#fbfaf5;font:16px Arial,"Noto Sans TC",sans-serif;--line:#dcdacc;--gold:#946a26;--mut:#626d75;--serif:Georgia,"Noto Serif TC","PMingLiU",serif;font-variant-numeric:tabular-nums}main,footer,header>div{width:min(1360px,93%);margin:auto}header{background:#102c45;color:#fbfaf5;border-bottom:3px solid #b39760}header>div,.row,nav,.tabs,.pairs,.brand,.btns{display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{font:bold 25px Georgia;letter-spacing:1.4px;gap:11px}.logo{display:flex;gap:3px;align-items:end;height:27px;border-bottom:2px solid #d8b776;padding:0 3px 3px}.logo i{width:5px;height:13px;background:#d8b776;transform:skewY(-26deg)}.logo i:nth-child(2){height:21px}.logo i:last-child{height:16px}button,a,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}button:hover,a:hover{color:var(--gold);text-decoration:underline;text-underline-offset:4px}nav{gap:42px}nav button{color:#dce4ea;height:73px;border-bottom:3px solid transparent;font-weight:500}nav button.on,nav button:hover{color:#f4d694;border-color:#e3bc74;text-decoration:none}header small{color:#d2dde6}small,.mut{font-size:14px;color:var(--mut)}.up{color:#b23b3a}.down{color:#007966}i{font-style:normal}h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--serif)}h1{font-size:34px}h2{font-size:23px}h3{font-size:18px}.k{font:700 12px Arial;letter-spacing:2px;color:var(--gold);margin-bottom:7px}.intro{padding:26px 0 21px}.strip{display:grid;grid-template-columns:repeat(5,1fr);border-bottom:1px solid #bebdb2;height:74px;align-items:center}.strip>div{display:flex;align-items:center;justify-content:center;gap:18px;border-right:1px solid var(--line)}.strip>div:first-child{justify-content:start}.strip>div:last-child{border:none;justify-content:end}.strip b{font:24px Georgia}.grid{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(344px,1fr);gap:38px}.panel{border-top:2px solid #19374e;padding-top:19px;min-width:0}.tabs{justify-content:start;gap:0}.tabs button{border:1px solid #c9c6b7;font-size:14px;padding:8px 16px}.tabs .on,.solid{background:#18364e;color:white;border-color:#18364e}.solid{padding:10px 17px;font-size:15px}.solid:hover{color:#ffdfa2}.data{display:grid;grid-template-columns:1.55fr 1fr 1fr 1fr;padding:14px 4px;align-items:center;border-bottom:1px solid var(--line);text-align:right;width:100%;font-size:16px}.data>:first-child{text-align:left}.data.head{font-size:13px;color:var(--mut)}.data small{margin-right:9px;font-size:12px}.data.pick{background:#f1e9d5;border-left:3px solid #a57c35;padding-left:7px}.kv{display:grid;grid-template-columns:repeat(4,1fr);margin:15px 0 21px}.kv>div{border-right:1px solid var(--line);padding-left:16px}.kv>div:first-child{padding-left:0}.kv>div:last-child{border:0}.kv strong{display:block;font-size:21px;margin:7px 0;font-weight:600}.note{color:var(--mut);line-height:1.7;font-size:14px}.caption{color:var(--gold);font-weight:600;font-size:14px}.chart{display:block;width:100%;margin:13px 0 8px;overflow:visible}.spot{cursor:pointer}.spot:hover circle,.spot:focus circle{stroke:#8e671d;stroke-width:3;fill-opacity:.86}.readout{margin:17px 0 0;padding:17px 20px;background:#efecdf;border-left:3px solid #b28b47}.readout small{display:block;margin-bottom:5px}.bottom{border-top:1px solid #b6b7ad;margin-top:24px;padding:19px 0}.links{display:flex;flex-wrap:wrap;gap:10px 20px;margin:16px 0 3px}a{color:#76561d;font-size:15px;text-underline-offset:4px}p{line-height:1.85;margin-top:11px}.tiny{font-size:13px;color:var(--mut)}.num{font:42px Georgia}.returns{display:grid;grid-template-columns:repeat(3,1fr);padding:16px 0;border-block:1px solid var(--line);margin:19px 0 22px}.returns div{text-align:center;border-right:1px solid var(--line)}.returns div:last-child{border:0}.returns b{display:block;font-size:21px;margin:5px 0}.stat{padding:13px 0;border-bottom:1px solid var(--line)}.stat b{font-size:19px}.list{max-height:543px;overflow:auto;scrollbar-width:thin}.co{color:var(--gold);font:20px Georgia;letter-spacing:.6px}footer{font-size:13px;color:var(--mut);line-height:1.8;padding:14px 0 25px;border-top:1px solid var(--line);margin-top:24px}input{padding:7px 10px;border:1px solid #bbb9ae;background:transparent;width:137px;font-size:14px}.banner{padding:25px 28px;background:#eeebdf;margin:6px 0 27px;display:flex;gap:30px;align-items:center;border-left:3px solid var(--gold)}.banner time{font:38px Georgia;color:#865f22}.banner a{margin-left:auto}.ipogrid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}.item{border-bottom:1px solid var(--line);padding:16px 0}.item .row{gap:4px;margin-bottom:6px}.item b{font-size:17px}.item span{font-size:14px;color:var(--gold)}.item small{font-size:13px}.ipogrid .panel{padding-top:14px}.ipogrid h2{margin-bottom:5px}.ipogrid a{display:inline-block;margin:20px 0}.switch{border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;justify-content:space-between;align-items:center}.switch button{font-size:14px;color:var(--gold)}.m{display:none}.tags{display:flex;gap:10px;color:var(--mut);font-size:14px;align-items:center}.chip{font-size:13px;padding:4px 9px;background:#ece9db;color:#775922}.price{display:flex;gap:18px;align-items:baseline;margin:10px 0 18px}.price b{font-size:19px}.tools{display:flex;gap:6px;align-items:center}.tools button{color:var(--mut);font-size:14px;padding:6px 10px}.tools .on{color:#815819;background:#eee8d9;font-weight:bold}
+@media(max-width:970px){.grid,.ipogrid{grid-template-columns:1fr}.strip>div{gap:7px}.strip b{font-size:19px}nav{gap:16px}.brand{font-size:20px}.list{max-height:415px}}
+@media(max-width:650px){main,header>div,footer{width:91%}.m{display:block}.d{display:none!important}header>div{flex-wrap:wrap;padding-top:14px;gap:6px}.brand{font-size:19px}.logo{transform:scale(.85);transform-origin:bottom left}nav{order:3;width:100%;gap:12px}nav button{height:45px;font-size:14px}small,header small{font-size:12px}.strip{height:63px;grid-template-columns:1.15fr 1fr 1fr 1fr}.strip>div{display:block;text-align:center}.strip>div:nth-child(4){border:0}.strip b{display:block;font-size:18px;margin-top:4px}.strip>div:first-child{text-align:left}.strip>div:nth-child(4){text-align:right}.intro{padding:18px 0 14px}h1{font-size:24px}h2{font-size:20px}.k{font-size:10px;letter-spacing:1.3px}.tabs button{padding:6px 9px;font-size:13px}.row{gap:6px}.grid,.ipogrid{gap:24px}.panel{padding-top:13px}.tools{gap:2px}.tools button{font-size:12px;padding:6px}.note{font-size:12px}.caption{font-size:12px}.readout{margin:11px 0 0;padding:11px 10px}.readout b{font-size:14px}.solid{font-size:13px;padding:9px}.data{font-size:14px;grid-template-columns:1.5fr .95fr 1fr 1fr}.data small{display:block;margin:0 0 2px}.kv strong,.returns b{font-size:16px}.kv>div{padding-left:7px}.kv{margin:9px 0 10px}.kv small{font-size:11px}.returns small{font-size:11px}.price{gap:10px;margin:10px 0}.price b{font-size:16px}.num{font-size:35px}.returns{padding:11px 0;margin:12px 0 15px}.co{font-size:17px}.tiny{font-size:12px}.tags{font-size:12px;gap:6px}.banner{padding:14px 12px;gap:12px;flex-wrap:wrap;margin-bottom:20px}.banner time{font-size:28px}.banner a{margin-left:0;font-size:13px}.banner h2{font-size:17px}.banner .note{margin-top:4px}.item b{font-size:16px}.ipogrid{gap:18px}.ipogrid a{margin:12px 0 0}.chart{margin-top:12px}p{font-size:15px}.btns{gap:5px}.bottom{margin-top:16px}.switch{gap:12px}.switch button{font-size:13px}.topTitle{flex-wrap:wrap}.kv>div:first-child{padding:0}}
+html{scrollbar-gutter:stable}body{font-family:Arial,"Noto Sans TC","Microsoft JhengHei",sans-serif}header{position:sticky;top:0;z-index:9}nav{gap:clamp(12px,2.1vw,34px)}nav button{height:67px;white-space:nowrap;font-size:15px}header .brand{font-size:21px;cursor:pointer}header small{font-size:13px}.k{letter-spacing:2.5px}button{touch-action:manipulation}h1{font-size:32px}.tiny{line-height:1.75}.row.wrap,.wrap{flex-wrap:wrap}.left{justify-content:flex-start}.top{align-items:flex-start}.space{margin-top:24px}.mini{font-size:13px}.tabs{flex-wrap:wrap}.tabs button{padding:8px 12px}.tabs button.on:hover{color:white}.tabs button:hover{text-decoration:none}.muted{color:#5a6772}.data{font-size:15px}.list{max-height:510px}.grid{gap:30px;grid-template-columns:minmax(0,2.1fr) minmax(365px,1fr)}.soft{background:#f0ede2}.chip{display:inline-block;white-space:nowrap}.pill{font-size:12px;display:inline-block;padding:4px 7px;font-weight:500;color:#37566a;background:#e6eced}.gold{background:#f1e8ce;color:#886128}.pale{background:#f6f4ed;border:1px dashed #b99a5f;color:#876024}.sm{font-size:13px}.quiet{background:transparent;border:1px solid #c3bdab;color:#19364f;padding:8px 14px;font-size:14px}.watch{color:#99702d;font-size:22px;min-width:26px}.watch:hover{text-decoration:none}input[type=search],select{height:39px;width:auto;max-width:100%;padding:7px 11px;border:1px solid #c6c6b9;color:#18344a;background:#fffef9;font:14px Arial,"Noto Sans TC";border-radius:0}input[type=search]{width:177px}.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}.filters>small{margin-left:auto}.tablebox{overflow:auto;border-top:2px solid #142f48}table{border-collapse:collapse;width:100%;font-size:15px;text-align:right}th,td{padding:13px 11px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:13px;color:#596875;background:#f1efe6;font-weight:500}tr:hover td{background:#f3efdf}td.l,th.l{text-align:left}td b{font-weight:600}td small{font-size:12px;margin-left:6px}.bar{display:flex;gap:3px;height:7px;margin:16px 0}.bar span{background:#b84b43}.bar span+span{background:#dad4c7}.bar span:last-child{background:#187767}.grade{color:#916619;font-weight:700}.homeaside h2{margin-bottom:17px}.event{display:flex;align-items:center;gap:12px;text-align:left;border-bottom:1px solid var(--line);padding:12px 0;width:100%;font-size:15px}.event small{display:block;margin-top:4px;font-size:13px}.event time{color:#8d6a35;font-size:15px}.event .pill{margin-left:auto}.event b{font-weight:600}.event:hover{text-decoration:none}.homeaside{border-top:2px solid #173448;padding-top:18px}.homehero{padding:20px 0 5px}.homehero h1{font-size:34px}.homehero .intro{padding:4px 0 16px}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:2px solid #17354e;border-left:1px solid var(--line)}.calendar>*{border-bottom:1px solid var(--line);border-right:1px solid var(--line)}.calday{text-align:left;min-height:102px;display:flex;flex-direction:column;align-items:start;padding:9px 6px;gap:4px;font-size:14px}.calday:hover,.calday.selected{background:#efe7d2;box-shadow:inset 0 0 0 2px #b69354;text-decoration:none}.calday>span{font-weight:600;font-size:16px}.calday .pill{font-size:12px;padding:2px 5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.calday small{font-size:12px}.weekday{padding:9px 0;text-align:center;color:#5c6a74;background:#eeece4;font-size:13px}.weekend{color:#979891}.blank{background:#f2f0e9}.calhead{padding:15px 0}.calhead button{font-size:22px;padding:0 10px}.tip{padding:12px 15px;border-left:2px solid #b18c4f;background:#f1eee3;color:#53616a;font-size:14px;line-height:1.65}.caldetail{max-height:600px;overflow:auto}.finbox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:22px 0}.finbox article{border-top:2px solid #23415c;padding-top:16px}.finbox article strong{font:27px Georgia}.finbox .chart{margin:7px 0}.detailSection{scroll-margin-top:100px}.researchNav{display:flex;gap:24px;flex-wrap:wrap;padding:0 0 18px}.researchNav button{font-size:14px;color:var(--gold);border-bottom:1px solid #9e783b;padding-bottom:3px}.stat{font-size:14px}.stat b{font-size:16px}.info p{margin:8px 0 16px}.info .links{gap:12px 18px}.info .links a{font-size:14px}.info .bottom{padding:14px 0 0;margin-top:19px}.price{margin-bottom:10px}.kv strong{font-size:20px}.returns{margin:15px 0}.marketnum{font:26px Georgia}.slider{display:grid;grid-template-columns:repeat(4,1fr);gap:30px;padding:17px 20px;background:#f0ede3;border-top:2px solid #1b3950}.slider input{width:100%;padding:0;accent-color:#a37b37}.slider label{font-size:14px}.slider output{float:right;color:#8d6825;font-weight:bold}.tablebox .ticker{color:#142f48;font-weight:600}.marker{font-size:12px;color:#846534}.homechart .chart{margin-top:0}.g2{display:grid;grid-template-columns:1fr 1fr;gap:32px}.thin{border-top:1px solid var(--line);margin:15px 0;padding-top:14px}.headtag{font-size:13px;color:#6d654e}.readout b{font-size:16px}.homebuttons{display:flex;gap:16px;flex-wrap:wrap}.homebuttons button{font-size:15px;font-weight:600}.note a{font-size:13px}.homehero .chart{margin:6px 0}.loading{padding:2rem}summary{cursor:pointer;font-size:14px;padding:12px 0;color:var(--gold)}.links a{overflow-wrap:anywhere}.toolrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.scroll{max-height:68vh;overflow:auto}.scroll th{position:sticky;top:0}.num{font-variant-numeric:lining-nums}.accent{color:#89632f}.nowrap{white-space:nowrap}.picker{position:relative}.lookup{position:absolute;top:41px;right:0;background:#fffef8;width:275px;max-height:340px;overflow:auto;box-shadow:0 8px 25px #17334b24;z-index:5}.lookup button{display:block;text-align:left;width:100%;padding:10px 14px;border-bottom:1px solid var(--line)}.lookup button:hover{background:#ede8d5}.lookup:empty{display:none}.searchline{display:flex;gap:10px;align-items:center}.download{font-weight:500}.legend{color:#76623d;font-size:13px}
+@media(max-width:1120px){header small{display:none}.grid{gap:21px}nav{gap:17px}.data small{display:block}.homehero h1{font-size:29px}header>div{gap:9px}.finbox{gap:16px}.kv strong{font-size:16px}}
+@media(max-width:970px){.grid,.g2{grid-template-columns:1fr}.finbox{grid-template-columns:1fr 1fr}.brand{white-space:nowrap}header>div{flex-wrap:wrap;gap:5px;padding-top:10px}header small{display:block;margin-left:auto;order:2}nav{width:100%;order:3}nav button{height:42px}.detailSection{scroll-margin-top:118px}.homeaside{padding-top:14px}.kv strong{font-size:18px}}
+@media(max-width:650px){html{scrollbar-gutter:auto}main,header>div,footer{width:92%}header{position:static}header .brand{font-size:18px}header small{font-size:11px}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0}nav button{font-size:13px;height:34px;border-bottom:2px solid transparent}nav button:nth-child(n+5){margin-bottom:3px}.strip b{font-size:17px}h1,.homehero h1{font-size:24px}.wrap{gap:10px}.tabs button,.quiet{font-size:13px;padding:7px 9px}.kv strong{font-size:15px}.kv small{font-size:11px}.grid{gap:22px}.homehero{padding:15px 0 0}.homehero .intro{padding-bottom:14px}.calday{min-height:63px;gap:3px;padding:5px 2px;align-items:center}.calday>span{font-size:14px}.calday .pill{font-size:10px;padding:2px 3px}.calday small{font-size:10px}.calhead{padding-top:0}.finbox{grid-template-columns:1fr;gap:20px}.slider{grid-template-columns:1fr 1fr;gap:12px}.data{font-size:14px}.readout b{font-size:13px}.readout{gap:6px}.readout .solid{padding:8px;font-size:12px}input[type=search],select{font-size:14px;width:150px}.filters>*{flex:1 1 42%}.filters>small{text-align:right}.toolrow{gap:9px}th,td{font-size:13px;padding:12px 8px}.sticky tr>*:first-child{position:sticky;left:0;background:#faf8ef;z-index:1;box-shadow:1px 0 #dad7c9}.sticky tr>th:first-child{z-index:2;background:#f1efe6}.sticky td small{display:block;margin-left:0}.event{font-size:14px;gap:8px}.event .pill{font-size:11px}.tip{font-size:13px}.headtag{font-size:12px}.detailSection{scroll-margin-top:12px}.researchNav{gap:17px}.homebuttons{gap:12px}.sm{font-size:12px}.lookup{left:0;right:auto;width:235px}.info .stat{font-size:14px}.row .picker:only-child{margin-left:auto}.searchline{flex-wrap:wrap}.marketnum{font-size:22px}.mini{font-size:12px}.list{max-height:445px}.tabs{row-gap:5px}.price{flex-wrap:wrap}.returns b{font-size:16px}.stat b{font-size:15px}.homeaside .tabs button{font-size:12px}.chart{max-width:100%}.homeaside h2{margin-bottom:9px}}
 
-      <div class="flex items-center gap-2">
-        <button id="btn-reload" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
-          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-          <span>重新讀取</span>
-        </button>
-      </div>
-    </div>
+dialog{background:#fbfaf6;color:#19354d;border:0;border-top:4px solid #b5995a;width:min(500px,92%);padding:24px}dialog::backdrop{background:#112c4585}dialog .stat b{font-size:14px}#syncbar{background:#eeece3;border-bottom:1px solid #d6d4c9}#syncbar>div{width:min(1360px,93%);margin:auto;display:flex;gap:18px;align-items:center;min-height:42px;color:#5f635f;font-size:13px;flex-wrap:wrap;padding:5px 0}#syncbar button{color:#795618;font-weight:bold}#syncbar input{width:auto;accent-color:#967539;vertical-align:middle}#syncState{margin-left:auto}#auto{margin:0 6px 2px 0}nav{gap:clamp(11px,1.55vw,30px)}button:disabled{opacity:.55}.tip a{font-size:inherit}
+@media(max-width:650px){#syncbar>div{gap:8px 15px;font-size:12px;padding:9px 0}#published{display:none}#syncState{margin:0}nav{gap:0 3px}.brand{font-size:17px!important}.calday .pill{letter-spacing:-.3px}.tabs{gap:0}.event small{font-size:12px}.readout>div{max-width:33%}.readout small{font-size:11px}.readout{padding:10px 7px}.readout .solid{padding:7px 5px}.chart{overflow:visible}.data{grid-template-columns:33% 21% 22% 24%}.info .links{margin-top:14px}input[type=search]{font-size:13px}.ticker small{margin:0}.tablebox{font-size:13px}.marketnum{font-size:19px}}@media(max-width:650px){.researchNav{gap:10px 14px}.researchNav button,.researchNav a{font-size:13px}.info .links a{font-size:13px}.finbox article strong{font-size:23px}.finbox article h3{font-size:17px}.data{font-size:13px}.calday small{line-height:1.2}}@media(min-width:651px) and (max-width:970px){.homeaside .data small{display:inline}.homeaside .data{padding:11px 4px}}.finbox article strong{font-variant-numeric:lining-nums}.chip{max-width:160px;white-space:normal}footer{padding-bottom:32px}.strip.dated{grid-template-columns:1.1fr 1.22fr .77fr .77fr .77fr 1.02fr;gap:0;height:82px}.dated>div{gap:12px}.dated .asof{flex-flow:column;align-items:flex-start;gap:3px;border-left:3px solid #b59860;padding-left:14px}.dated .asof small{font-size:12px;color:#836534}.dated .asof b{font:600 19px Georgia,serif;font-variant-numeric:lining-nums}.watchBar{padding:10px 0 3px;border-top:1px solid var(--line);margin:10px 0 0}.watchKey{font-size:14px;color:#14559e;font-weight:bold}.watchKey small{font-size:12px;font-weight:400}.watchRail{display:flex;gap:8px;overflow-x:auto;padding:7px 0 2px;scrollbar-width:thin}.chipStar,.blueBtn{color:#164e8b;font:500 13px Arial,"Noto Sans TC",sans-serif;flex:none;padding:5px 10px;background:#eaf0f6;border:1px solid #b4c9df;border-radius:3px}.blueBtn{background:transparent}.chosen,.chipStar.current{background:#164e8b;color:white}.chipStar.silent{background:#efeee7;color:#6b727a}.chipStar:hover,.blueBtn:hover{color:#194981;background:#e1eaf5;text-decoration:none}.isFollow{background:#eef4fc!important;box-shadow:inset 3px 0 #185bb4!important;padding-left:9px!important}.isFollow span:first-child small:before{content:"★ ";color:#14559e}.isFollow span:first-child{color:#14559e;font-weight:600}.isFollow.pick{box-shadow:inset 3px 0 #185bb4,inset -3px 0 #b79857!important}.watch{color:#15549d}.watch:hover{color:#0b4378}.readout{margin-top:12px}.transfer{color:#204668;background:#e6edf3;padding:5px 9px;display:inline-block;font-size:14px;font-weight:600;white-space:nowrap}.transfer.tootc{color:#745318;background:#f3e8cd}.transfer.fromotc{color:#5b4475;background:#eee8f6}.transfer.initial{color:#365e58;background:#e2ece5}.transfer.unknown{color:#606776;background:#f0eee8;font-size:13px}.pathSummary{margin:16px 0 10px;padding:12px 0;border-block:1px solid var(--line)}.pathSummary .note{margin-top:7px}#cases table th:nth-child(2),#cases table td:nth-child(2){text-align:left}.qprice{gap:14px;flex-wrap:wrap;align-items:baseline}.qprice strong{color:#936b2c;font-size:16px;font-weight:600}.qprice small{white-space:nowrap}.qheader{margin-top:23px}.qtabs button{padding:7px 14px}.dateLine{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin:14px 0}.dateLine label{display:flex;align-items:center;font-size:14px;color:#485a6a;gap:8px}.dateLine select{width:auto;padding:6px 10px;height:36px;font-size:15px}.dateLine .caption{margin-left:auto}.qstats{padding:14px 17px 15px;background:#eeeadd;border-left:3px solid #ac8e51}.qstats .row>b{font-size:15px}.qstats .row small{color:#726445;font-variant-numeric:tabular-nums}.qm{display:grid;grid-template-columns:repeat(3,1fr);margin-top:11px;gap:8px}.qm>div:not(:first-child){border-left:1px solid #d2ccbb;padding-left:24px}.qm b{display:block;font-size:23px;margin-top:3px;letter-spacing:-.5px}.qm small{font-size:13px}.qlegend{margin-top:14px}.qlegend small:last-child{color:#927034}.qtable th,.qtable td,.daily th,.daily td{padding:9px 10px}.qtable .selected{background:#f1ecdb}.compTitle{margin:16px 0 11px}.qtable{border-top:1px solid #b7a887}.daily{max-height:280px;margin-top:12px}.short{font-size:13px;line-height:1.6;color:#865f28}.daily th{position:sticky;top:0}.qret{padding:12px 0}.qheader h3,.compTitle h3{font-size:19px}.qkv>div{min-width:0}#quoteArea .chart{margin:2px 0}.info{align-self:start}.watchBar .row{justify-content:space-between}.dated b{white-space:nowrap}
+@media(max-width:1150px){.dated>div{gap:6px}.dated>div b{font-size:19px}.dated .asof{padding-left:7px}.dated .asof b{font-size:17px}.qm>div:not(:first-child){padding-left:10px}.qtabs button{padding:6px 10px}.dateLine{gap:10px}}
+@media(max-width:850px){.dated .asof b{font-size:15px}.strip.dated{grid-template-columns:1.2fr 1fr .85fr .85fr .85fr .9fr}.dated>div{flex-direction:column;gap:4px}.dated small{font-size:12px}.dated .asof{gap:6px}.dated>div b{font-size:17px}}
+@media(max-width:650px){.strip.dated{grid-template-columns:1.1fr .85fr .85fr .85fr 1fr;height:auto;padding:9px 0;row-gap:10px}.dated .asof{grid-column:1/-1;border-right:0;display:flex;flex-direction:row;align-items:center;gap:10px;padding-left:8px}.dated>div:nth-child(4){text-align:center;border-right:1px solid var(--line)}.dated>div:nth-child(2){text-align:left}.dated>div:last-child{text-align:right}.dated>div b{font:600 15px Arial,"Noto Sans TC";margin-top:2px}.dated .asof b{margin:0;font-size:15px}.chipStar,.blueBtn{font-size:12px;padding:5px 7px}.watchKey{font-size:13px}.qprice{gap:7px 11px}.qprice strong{font-size:14px}.qprice small{font-size:12px}.qkv small{font-size:10px}.qkv strong{font-size:14px}.qheader{margin-top:16px}.qheader h3{display:none}.qheader .tabs{width:100%;display:grid;grid-template-columns:repeat(4,1fr) 1.4fr}.qtabs button{font-size:13px;padding:8px 0}.dateLine{gap:8px 6px;margin:12px 0}.dateLine label{font-size:12px;gap:4px}.dateLine select{width:118px;font-size:13px;padding:6px 2px}.dateLine .caption{font-size:12px}.qstats{padding:10px}.qstats .row>b{font-size:13px}.qstats .row small{font-size:12px}.qm{gap:4px;grid-template-columns:1fr 1fr 1.1fr}.qm b{font-size:17px;letter-spacing:-.4px}.qm small{font-size:11px}.qm>div:not(:first-child){padding-left:6px}.qtable th,.qtable td,.daily th,.daily td{font-size:12px;padding:8px 4px}.transfer{font-size:12px;padding:4px 6px}.compTitle h3{font-size:17px}.data.isFollow small{display:block}.qret{margin:10px 0 5px}.qlegend{margin-top:12px}.qkv{grid-template-columns:1fr 1.12fr .84fr 1.25fr}.data.isFollow{padding-left:6px!important}.compTitle{align-items:center}.qtable .caption{font-size:13px}}
+@media(max-width:375px){.qprice small{width:100%}.qm b{font-size:15px}.qm small{font-size:10px}.dated>div b{font-size:14px}.qkv small{font-size:10px}.qkv strong{font-size:13px}.dated small{font-size:11px}.qtable th{font-size:11px}}
+.mobileHelp{display:none}@media(max-width:650px){.mobileHelp{display:block;color:#6c7073;font-size:12px;margin-top:10px}#cases td,#cases th{padding:11px 6px}#cases .transfer{font-size:12px}#cases .pill{font-size:12px}#cases th:nth-child(2),#cases td:nth-child(2){min-width:98px}} .watched:hover circle:first-of-type{fill-opacity:0}.watchBar .watchKey small{margin-left:4px}.dayPicker{margin:8px 0 18px}.dayCard{background:#f1f4f6;display:flex;align-items:stretch;border:1px solid #d2dce1;min-height:69px}.dayItems{display:grid;grid-template-columns:1.1fr 1fr 1fr;align-items:center;text-align:center;flex:1;min-width:0}.dayItems>div+div{border-left:1px solid #d2dce1}.dayItems small,.dayItems b{display:block;white-space:nowrap}.dayItems small{font-size:13px;color:#586b79}.dayItems b{font-size:19px;margin-top:3px;font-weight:600;color:#113452;line-height:1.3}.dayItems div:last-child b{color:#855f23}.dayCard button{color:#163951;font:29px Arial;width:46px;flex-shrink:0;touch-action:manipulation}.dayCard button:not(:disabled):hover{background:#dae4ea;text-decoration:none}.dayCard button:disabled,.dayTip button:disabled{opacity:.32;cursor:default;text-decoration:none}.dayPicker .chart{cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;outline-offset:1px}.dayPicker .chart:focus-visible{outline:2px solid #a58e53}.dayPicker .chart rect.dayChosen{fill:#9b7029;opacity:1}.dayTip{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:#627383}.dayTip button{color:#856124;font-weight:600;padding:5px 0}#quoteArea .dayPicker .chart{margin-top:5px}
+@media(max-width:1100px){.dayItems b{font-size:16px}.dayCard button{width:35px}}
+@media(max-width:650px){.dayCard{min-height:63px}.dayItems{grid-template-columns:1.14fr .89fr 1fr}.dayItems b{font-size:clamp(12px,3.6vw,16px);letter-spacing:-.35px}.dayItems small{font-size:11px}.dayTip{font-size:11px}.dayCard button{width:29px;font-size:24px}.dayTip button{padding:8px 0}.dayItems>div{min-width:0}.dayPicker{margin-bottom:9px}}
+@media(max-width:355px){.dayCard button{width:24px}.dayItems small{font-size:10px}.dayItems b{font-size:11.5px}}
+body{--ui:Arial,"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;font-family:var(--ui);font-variant-numeric:lining-nums tabular-nums;font-synthesis:none}
+header>div{align-items:center;gap:20px}header .brand,header .brand:hover,header .brand:focus{font:700 21px/1 Arial,sans-serif!important;color:#fffdf8;text-decoration:none;letter-spacing:1.6px;align-items:center;padding:0;gap:11px;white-space:nowrap}
+header .logo{height:26px;gap:3px;align-items:end;margin:0;transform:none!important;padding:0 2px 3px;border-bottom:2px solid #dcb876}
+header .logo i{transform:none;background:#dcb876;width:5px}
+header .logo i:first-child{height:10px}header .logo i:nth-child(2){height:16px}header .logo i:last-child{height:21px}
+header nav{align-items:stretch;gap:clamp(13px,1.7vw,31px)}
+header nav button{font:500 15px/1.35 var(--ui);display:flex;align-items:center;justify-content:center;padding:0;position:relative;border:0;height:68px;letter-spacing:.02em}
+header nav button.on,header nav button:hover{border:0}header nav button.on:after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;background:#e6c580}
+header small,#syncbar,#syncbar button,#syncbar label,header #stamp{font-family:var(--ui);font-style:normal;font-variant-numeric:lining-nums tabular-nums;line-height:1.5}
+#syncbar>div{align-items:center}#syncbar label{display:inline-flex;align-items:center}#syncbar #auto{margin:0 5px 0 0}
+.homehero h1,.homehero h2,.intro h1{font-family:var(--ui);font-weight:700;letter-spacing:.01em;line-height:1.3}
+.homehero .row:has(>h2){margin-bottom:13px;align-items:center}.homehero .row>h2{margin-bottom:0}
+.homehero .k{letter-spacing:2px;font-size:12px}.homehero .intro{align-items:center}.homehero .panel .row:has(>h2){margin-bottom:0}
+.marketBand{position:relative;border-bottom:1px solid #bdbeb2;padding:20px 0 18px;margin-bottom:5px}
+.marketTop{display:grid;grid-template-columns:1.22fr 1.55fr 1.55fr .78fr .78fr .78fr .94fr;align-items:stretch}
+.sMetric{display:flex;flex-direction:column;align-items:center;position:relative;padding:1px 7px 0;gap:4px;min-width:0}
+.sMetric+.sMetric:before{content:"";width:1px;background:#dcdace;position:absolute;top:3px;bottom:3px;left:0}
+.sMetric small{font:500 14px/20px var(--ui);letter-spacing:.04em;color:#546676;white-space:nowrap}
+.sMetric b{font:600 clamp(21px,1.82vw,27px)/32px var(--ui);font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.015em;color:#162f45;white-space:nowrap}
+.sMetric b em{font:500 15px var(--ui);color:#46586a;letter-spacing:0}
+.sMetric.advance b{color:#b23b3a}.sMetric.decline b{color:#007966}
+.sMetric.statDate{padding-left:14px;align-items:flex-start;border-left:3px solid #b4965e}
+.sMetric.statDate small{color:#896329}.sMetric.statDate b{font-size:clamp(17px,1.5vw,22px)}
+.delta,.dayCompare{display:flex;align-items:baseline;justify-content:center;font:400 13px/1.5 var(--ui);color:#596a79;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+.delta strong,.dayCompare strong{font-weight:700;font-size:14px}.delta .dn,.dayCompare .dn{color:#007966}
+.marketBase{font-size:13px;color:#526373}.marketBase summary{position:absolute;bottom:17px;left:17px;padding:0;font:500 13px/21px var(--ui);color:#805e28}.marketBase[open] summary{top:81px;bottom:auto}
+.baseText{border-top:1px solid #e2ded3;margin-top:15px;padding:12px 6px 0;line-height:1.8}
+.dayCompare{background:#f1f4f6;padding:6px 8px 7px;border:1px solid #d2dce1;border-top:0;flex-wrap:wrap}.meanNumber{color:#6a7681}
+@media(max-width:1150px){.marketTop{grid-template-columns:1.26fr 1.6fr 1.6fr .7fr .7fr .7fr .92fr}.sMetric.statDate{padding-left:9px}.marketBase summary{left:12px}.sMetric{padding-inline:4px}.sMetric small,.delta,.marketBase summary{font-size:12px}.delta strong{font-size:13px}.sMetric b em{font-size:13px}.sMetric b{font-size:21px}.sMetric.statDate b{font-size:17px}header>div{gap:10px}}
+@media(max-width:970px){header nav button{height:43px;font-size:14px}header>div{gap:5px}header .brand,header .brand:hover,header .brand:focus{font-size:19px!important}
+.marketBand{padding:15px 0 12px}.marketTop{grid-template-columns:1.4fr 1.85fr 1.85fr .77fr .77fr .77fr .94fr}.delta{font-size:11px;gap:3px}.delta strong{font-size:12px}.sMetric b{font-size:19px}.sMetric.statDate b{font-size:15px}.sMetric.statDate{padding-left:6px}.marketBase summary,.marketBase[open] summary{top:71px;bottom:auto;left:9px;font-size:11px}.sMetric small{letter-spacing:0}}
+@media(max-width:810px){.marketBand{padding:12px 0 13px}.marketTop{grid-template-columns:repeat(8,1fr);row-gap:12px}.sMetric.statDate{grid-column:1/-1;flex-direction:row;align-items:center;gap:10px;padding:0 8px}.sMetric.statDate b{line-height:22px;font-size:16px}.marketBase summary,.marketBase[open] summary{top:12px;left:auto;right:0;font-size:12px}.sMetric.major{grid-column:span 4;gap:1px}.sMetric:not(.statDate):not(.major){grid-column:span 2;gap:0;padding-top:10px;border-top:1px solid #e6e2d6}.sMetric.statDate+.sMetric:before,.sMetric.advance:before{display:none}.sMetric:not(.major):before{top:13px}.sMetric.major b{font-size:23px}.sMetric:not(.major):not(.statDate) b{line-height:25px;font-size:18px}.sMetric small{font-size:13px}.delta{font-size:12px}.delta strong{font-size:13px}}
+@media(max-width:650px){header nav{gap:0 3px}header nav button{height:34px;font-size:13px;letter-spacing:0}header .logo{height:22px}header .logo i{width:4px}header .logo i:last-child{height:17px}header .logo i:nth-child(2){height:13px}header .logo i:first-child{height:8px}header .brand,header .brand:hover,header .brand:focus{font-size:17px!important;letter-spacing:1.2px;gap:8px}.marketTop{row-gap:9px}.marketBand{margin-bottom:0}.dayCompare{font-size:12px;gap:3px}.dayCompare strong{font-size:13px}.meanNumber{font-size:11px}.homehero h1{font-size:24px}.homehero .k{font-size:10px}.sMetric.major b{font-size:22px}.sMetric b em{font-size:13px}.sMetric:not(.major):not(.statDate) b{font-size:17px}.marketBase summary{right:0}.sMetric small{font-size:12px}.delta{font-size:11px}.delta strong{font-size:12px}}
+@media(max-width:370px){.sMetric.major b{font-size:20px}.delta{font-size:10px;gap:2px}.delta strong{font-size:11px}.sMetric.statDate b{font-size:14px}.dayCompare .meanNumber{width:100%;text-align:center}.dayCompare{row-gap:0}}
+.marketBand{padding:17px 0 11px}.benchBar,.benchControls,.benchButtons,.benchReadout{display:flex;align-items:center}.benchBar{border-top:1px solid #e3dfd4;padding-top:10px;margin-top:13px;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}.benchControls{gap:12px}.benchControls label{font-size:14px;font-weight:600;color:#16334c}.benchButtons{gap:0}.benchButtons button,#benchMode{border:1px solid #cbc9bd;background:transparent;color:#233e54;font:500 14px var(--ui);height:34px;padding:0 13px;white-space:nowrap}.benchButtons button+button{border-left:0}.benchButtons button:hover{background:#efeade;text-decoration:none}.benchButtons button[aria-pressed="true"]{background:#153650;border-color:#153650;color:#fff}.benchButtons button:focus-visible,#benchMode:focus-visible{outline:2px solid #ad8a43;outline-offset:2px;position:relative;z-index:2}#benchMode{width:auto;cursor:pointer;background:#fffef9;padding:0 8px}.benchReadout{font-size:13px;color:#566a77;line-height:1.55;gap:14px;flex-wrap:wrap;font-variant-numeric:lining-nums tabular-nums}.benchReadout span+span{border-left:1px solid var(--line);padding-left:14px}.benchReadout b{color:#1a344a;font-weight:600}.marketBase summary,.marketBase[open] summary{top:76px;bottom:auto;font-size:12px}.marketBase .baseText{margin-top:9px;padding-top:9px}
+@media(max-width:1100px){.benchControls{gap:8px}.benchButtons button,#benchMode{font-size:13px;padding-inline:8px}.benchReadout{font-size:12px;gap:8px}.benchReadout span+span{padding-left:8px}.marketBase summary,.marketBase[open] summary{top:73px}}
+@media(max-width:970px){.benchReadout{gap:10px}.benchBar{gap:9px}.benchButtons button{padding-inline:12px}}
+@media(max-width:810px){.marketBand{padding-top:12px}.marketBase summary,.marketBase[open] summary{top:12px;bottom:auto}.benchBar{margin-top:10px}.benchControls{width:100%}.benchButtons{margin-left:auto}.benchButtons button{padding-inline:15px}.benchReadout{width:100%;justify-content:space-between}.benchReadout span+span{border:0;padding:0}}
+@media(max-width:600px){.benchControls{display:grid;grid-template-columns:1fr auto;gap:7px}.benchButtons{width:100%;display:grid;grid-template-columns:repeat(4,1fr);grid-column:1/-1}.benchButtons button{padding-inline:0;font-size:13px;height:36px}.benchControls label{font-size:13px}.benchBar{padding-top:8px;gap:7px}#benchMode{height:30px;font-size:12px}.benchReadout{display:grid;grid-template-columns:1fr;gap:0;font-size:12px}.benchReadout span+span{font-size:13px}.marketBand{margin:0;padding-bottom:10px}.marketBase .baseText{font-size:12px}}
 
-    <div class="bg-white border-t border-slate-200 text-slate-700">
-      <div class="max-w-7xl mx-auto px-2 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar" role="tablist">
-        <button type="button" role="tab" data-tab="scanner" aria-selected="true"
-          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
-          <i data-lucide="activity" class="w-4 h-4"></i>
-          <span>價量動能雷達</span>
-        </button>
-        <button type="button" role="tab" data-tab="ipo" aria-selected="false"
-          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
-          <i data-lucide="rocket" class="w-4 h-4"></i>
-          <span>準上櫃進度牆</span>
-          <span id="ipo-count-badge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[11px] bg-amber-100 text-amber-800">0</span>
-        </button>
-        <button type="button" role="tab" data-tab="dna" aria-selected="false"
-          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
-          <i data-lucide="dna" class="w-4 h-4"></i>
-          <span>潛力股 DNA 評分</span>
-        </button>
-        <button type="button" role="tab" data-tab="watchlist" aria-selected="false"
-          class="tab-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent hover:text-blue-800 transition">
-          <i data-lucide="star" class="w-4 h-4"></i>
-          <span>我的追蹤清單</span>
-          <span id="watchlist-badge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-[11px] bg-blue-100 text-blue-800">0</span>
-        </button>
-      </div>
-    </div>
-  </header>
+</style></head><body><header><div><button class="brand" disabled onclick="go(0)"><span class="logo"><i></i><i></i><i></i></span>ESB RADAR</button><nav></nav><small id="stamp"></small></div></header><div id="syncbar"><div><button disabled id="update" onclick="sync()">↻ 更新資料</button><label><input type="checkbox" disabled id="auto" title="開啟時及每 30 分鐘檢查">自動檢查</label><span id="published"></span><span id="syncState" role="status"></span><button disabled onclick="jump('sources')">更新說明 ↓</button></div></div><main><p class="loading" role="status">載入興櫃行情與公司資料中…</p></main><dialog></dialog><footer id="sources" class="detailSection"><b>ESB RADAR　／　興櫃與 IPO 研究</b>　台北時間　｜　行情、月營收摘要與上櫃申請可更新，其他資料採 2026/12/16 研究快照。<br>「更新資料」讀取正式站已發布的行情、歷史價量、上櫃申請、營收摘要與注意交易資訊。開頁時讀取已發布的行情，勾選後在前景每 30 分鐘檢查，僅載入較新的有效檔案。行情排程為週一至週五 16:30，資料入庫可能較晚。連線失敗則保留舊值。<br>公司資料、歷史損益及月營收歷史、上市與興櫃追蹤、行事曆均為靜態快照，實際收錄期間以各圖為準。申購與掛牌日可能調整。個股依交易日均價計算，未還原除權息。量比無基期時沿用原系統 1 倍。<br>資料取自櫃買中心、證交所、公司公告、Goodinfo、Stock Analysis 與券商資料。數值依來源顯示精度整理，無可核對金額或不適用的比率留空。非即時報價。<br><button class="caption" disabled onclick="restore()">清除本機行情快取並關閉自動檢查</button></footer><script>
+const sourceURL=['./data.json','https://raw.githubusercontent.com/ck950643-dc/esb-radar/main/docs/data.json'],key='esb.ce.market.20261216',getSaved=k=>{try{return localStorage.getItem(k)}catch{return null}},persist=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}},validDate=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))
+function valid(d){return d&&validDate(d.meta?.tradeDate)&&d.meta.tradeDate>='2026-12-16'&&Array.isArray(d.stocks)&&d.stocks.length>300&&d.stocks.filter(s=>s.turnoverWan>0).length>40&&new Set(d.stocks.map(s=>s.code)).size===d.stocks.length&&d.stocks.every(s=>/^\d{4,6}$/.test(s.code)&&s.name&&s.history?.length>0&&s.history.at(-1).d===d.meta.tradeDate&&s.history.every(x=>validDate(x.d)&&(x.p==null||Number.isFinite(x.p))&&Number.isFinite(x.v))&&Number.isFinite(s.turnoverWan)&&Array.isArray(s.catalysts)&&Array.isArray(s.dnaTags))&&['applying','approved','reviewing','closed'].every(n=>Array.isArray(d.ipoPipeline?.[n]))&&d.meta.baseDates&&Object.values(d.ipoPipeline).every(g=>Array.isArray(g)&&g.every(row=>/^\d{4,6}$/.test(row.code)&&typeof row.name==="string"&&typeof row.note==="string"))&& !/[<>]/.test(JSON.stringify(d))}
 
-  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 space-y-5">
-    <div id="error-banner" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-xs sm:text-sm"></div>
-
-    <!-- KPI Strip -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-        <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>全興櫃掛牌家數</span>
-          <i data-lucide="building-2" class="w-4 h-4 text-slate-400"></i>
-        </div>
-        <div class="mt-1.5 flex items-baseline gap-2">
-          <span id="kpi-total" class="text-2xl font-bold text-slate-900">--</span>
-          <span class="text-xs text-slate-500">家</span>
-        </div>
-        <div id="kpi-updown" class="mt-1 text-[11px] text-slate-500">上漲 -- / 下跌 --</div>
-      </div>
-
-      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-        <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>符合目前篩選條件</span>
-          <i data-lucide="filter" class="w-4 h-4 text-blue-500"></i>
-        </div>
-        <div class="mt-1.5 flex items-baseline gap-2">
-          <span id="kpi-matched" class="text-2xl font-bold text-blue-700">--</span>
-          <span class="text-xs text-slate-500">檔</span>
-        </div>
-        <div id="kpi-filter-desc" class="mt-1 text-[11px] text-slate-500">日成交額 ≥ 500 萬</div>
-      </div>
-
-      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-        <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>申請上櫃追蹤中</span>
-          <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500"></i>
-        </div>
-        <div class="mt-1.5 flex items-baseline gap-2">
-          <span id="kpi-applicants" class="text-2xl font-bold text-amber-600">--</span>
-          <span class="text-xs text-slate-500">家</span>
-        </div>
-        <div class="mt-1 text-[11px] text-slate-500">涵蓋送件、審議與待掛牌</div>
-      </div>
-
-      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
-        <div class="flex items-center justify-between text-xs text-slate-500">
-          <span>價量歷史區間</span>
-          <i data-lucide="calendar-days" class="w-4 h-4 text-emerald-500"></i>
-        </div>
-        <div class="mt-1.5 flex items-baseline gap-2">
-          <span id="kpi-days" class="text-2xl font-bold text-emerald-700">--</span>
-          <span class="text-xs text-slate-500">個交易日</span>
-        </div>
-        <div id="history-range" class="mt-1 text-[11px] text-slate-500"></div>
-      </div>
-    </section>
-
-    <!-- TAB 1: Scanner -->
-    <section id="panel-scanner" class="space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="grid grid-cols-4 text-center bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
-            <button type="button" data-tf="1d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm">1 日異動</button>
-            <button type="button" data-tf="5d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">5 日累積</button>
-            <button type="button" data-tf="20d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">20 日趨勢</button>
-            <button type="button" data-tf="60d" class="tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold text-slate-600">60 日趨勢</button>
-          </div>
-          <div class="relative flex-1 min-w-[200px] max-w-xs">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input id="input-search" type="text" placeholder="搜尋代號、名稱或產業別..."
-              class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs font-medium text-slate-500 mr-1">策略濾網：</span>
-            <button type="button" data-preset="all" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-blue-600 text-white">全部標的</button>
-            <button type="button" data-preset="lingjia" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">凌嘉科 DNA（營收高成長）</button>
-            <button type="button" data-preset="shantaishi" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">山太士 DNA（大成交額/準上櫃）</button>
-            <button type="button" data-preset="volume_surge" class="preset-btn px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">爆量活躍</button>
-          </div>
-          <div class="flex items-center gap-2.5">
-            <label for="slider-turnover" class="text-xs text-slate-600 whitespace-nowrap">
-              流動性下限：<strong id="label-turnover" class="text-slate-900">500 萬</strong>
-            </label>
-            <input id="slider-turnover" type="range" min="0" max="10000" step="250" value="500" class="w-28 sm:w-36 accent-blue-600 cursor-pointer" />
-          </div>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-        <div class="mb-3">
-          <h2 class="text-sm font-bold text-slate-900">價量共振象限圖（前 40 檔高成交額標的）</h2>
-          <p class="text-xs text-slate-500">點擊氣泡查看個股。量比以過去 20 個交易日內的有量日均量計算，尚無基期時暫以 1 倍表示。</p>
-        </div>
-        <div class="relative h-72 w-full">
-          <canvas id="momentumChart"></canvas>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-          <h2 class="text-sm font-bold text-slate-900">興櫃強勢與潛力觀察清單</h2>
-          <span class="text-xs text-slate-500">點擊表頭排序 · 點擊個股展開詳情</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full min-w-[750px] text-left border-collapse text-xs sm:text-sm">
-            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
-              <tr>
-                <th class="py-2.5 pl-4 pr-2 w-10">追蹤</th>
-                <th class="py-2.5 px-2 cursor-pointer hover:text-blue-700" data-sort="code">代號 / 公司</th>
-                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="price">均價 ↕</th>
-                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="change"><span id="th-change-label">1日漲跌</span> ↕</th>
-                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="turnoverWan">成交額 ↕</th>
-                <th class="py-2.5 px-2 text-right cursor-pointer hover:text-blue-700" data-sort="revYoy">月營收YoY ↕</th>
-                <th class="py-2.5 px-2">IPO 狀態</th>
-                <th class="py-2.5 pl-2 pr-4 text-right cursor-pointer hover:text-blue-700" data-sort="score">DNA分 ↕</th>
-              </tr>
-            </thead>
-            <tbody id="screener-tbody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: IPO Board -->
-    <section id="panel-ipo" class="hidden space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">準上櫃（IPO）進度追蹤牆</h2>
-          <p class="text-xs text-slate-500">自動同步櫃買中心「申請上櫃公司」公開資料</p>
-        </div>
-        <input id="input-ipo-search" type="text" placeholder="搜尋申請上櫃公司..."
-          class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px]" />
-      </div>
-      <div id="ipo-columns" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4"></div>
-    </section>
-
-    <!-- TAB 3: DNA Weight Simulator -->
-    <section id="panel-dna" class="hidden space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div class="lg:col-span-5 space-y-3.5">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900">自訂「下一個凌嘉科 / 山太士」權重</h3>
-            <p class="text-xs text-slate-500">調整四項因子權重，即時重算全市場 Top 10 潛力股</p>
-          </div>
-          <div class="space-y-3 text-xs">
-            <div>
-              <div class="flex justify-between mb-1"><span>價格動能（1D/5D/20D）</span><strong id="w-val-momentum" class="text-blue-700">30%</strong></div>
-              <input id="w-momentum" type="range" min="0" max="100" value="30" class="w-full accent-blue-600" />
-            </div>
-            <div>
-              <div class="flex justify-between mb-1"><span>流動性與量能放大</span><strong id="w-val-volume" class="text-blue-700">25%</strong></div>
-              <input id="w-volume" type="range" min="0" max="100" value="25" class="w-full accent-blue-600" />
-            </div>
-            <div>
-              <div class="flex justify-between mb-1"><span>準上櫃（IPO）進度</span><strong id="w-val-ipo" class="text-blue-700">25%</strong></div>
-              <input id="w-ipo" type="range" min="0" max="100" value="25" class="w-full accent-blue-600" />
-            </div>
-            <div>
-              <div class="flex justify-between mb-1"><span>月營收 YoY 成長</span><strong id="w-val-growth" class="text-blue-700">20%</strong></div>
-              <input id="w-growth" type="range" min="0" max="100" value="20" class="w-full accent-blue-600" />
-            </div>
-          </div>
-        </div>
-        <div class="lg:col-span-7 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-5">
-          <h3 class="text-sm font-bold text-slate-900 mb-3">全興櫃綜合潛力 Top 10</h3>
-          <div id="dna-top-list" class="space-y-2"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: Watchlist -->
-    <section id="panel-watchlist" class="hidden space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">我的興櫃追蹤清單</h2>
-          <p class="text-xs text-slate-500">儲存在瀏覽器本機，支援一鍵複製今日摘要</p>
-        </div>
-        <button id="btn-copy-watchlist" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition">
-          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-          <span>複製追蹤摘要</span>
-        </button>
-      </div>
-      <div id="watchlist-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
-    </section>
-  </main>
-
-  <!-- Stock Inspector Modal -->
-  <div id="stock-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
-        <div>
-          <div class="flex items-center gap-2">
-            <h3 id="modal-title" class="text-lg font-bold text-slate-900"></h3>
-            <span id="modal-sector" class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600"></span>
-          </div>
-          <p id="modal-ipo-badge" class="text-xs text-amber-700 font-medium mt-0.5"></p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="modal-star-btn" type="button" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"></button>
-          <button id="modal-close-btn" type="button" class="p-2 rounded-lg hover:bg-slate-100 text-slate-500">
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
-        </div>
-      </div>
-      <div class="p-5 space-y-4">
-        <div id="modal-metrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
-        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
-          <div class="text-xs font-bold text-slate-800 mb-2">近 60 個交易日 · 均價（元）與成交量（張）</div>
-          <div class="relative h-56 w-full"><canvas id="stockHistoryChart"></canvas></div>
-          <p id="history-detail" class="mt-2 text-[11px] text-slate-500"></p>
-        </div>
-        <div>
-          <h4 class="text-xs font-bold text-slate-800 mb-2">營收、IPO 與注意資訊摘要</h4>
-          <div id="modal-catalysts" class="space-y-1.5 text-xs text-slate-700"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
-
-  <script>
-    let payload = null;
-    let stocks = [];
-    const state = {
-      activeTab: "scanner",
-      timeframe: "1d",
-      preset: "all",
-      minTurnoverWan: 500,
-      searchQuery: "",
-      ipoSearch: "",
-      sortBy: "score",
-      sortDir: "desc",
-      weights: { momentum: 30, volume: 25, ipo: 25, growth: 20 },
-      watchlist: new Set(["3644", "3595"]),
-      selectedStockCode: null
-    };
-
-    try {
-      const saved = localStorage.getItem("esb_radar_live_watchlist");
-      if (saved) state.watchlist = new Set(JSON.parse(saved));
-    } catch (_) {}
-
-    function saveWatchlist() {
-      try { localStorage.setItem("esb_radar_live_watchlist", JSON.stringify([...state.watchlist])); } catch (_) {}
-    }
-
-    let momentumChartInstance = null;
-    let stockHistoryChartInstance = null;
-
-    function getChangeForTf(s) {
-      if (state.timeframe === "60d") return s.chg60d;
-      if (state.timeframe === "5d") return s.chg5d;
-      if (state.timeframe === "20d") return s.chg20d;
-      return s.chg1d;
-    }
-
-    function computeScore(s) {
-      const w = state.weights;
-      const totalW = (w.momentum + w.volume + w.ipo + w.growth) || 1;
-      const periods = [[s.chg1d, .30], [s.chg5d, .35], [s.chg20d, .35]].filter(([v]) => Number.isFinite(v));
-      const blended = periods.reduce((sum, [v,w]) => sum + v*w, 0) / (periods.reduce((sum, [,w]) => sum + w, 0) || 1);
-      const momScore = !periods.length ? 0 : Math.max(0, Math.min(100, ((blended + 15) / 45) * 100));
-      const volScore = Math.max(0, Math.min(100, Math.min(55, (s.volRatio / 3) * 55) + Math.min(45, (s.turnoverWan / 8000) * 45)));
-      return Math.round((momScore * w.momentum + volScore * w.volume + s.ipoScore * w.ipo + s.growthScore * w.growth) / totalW);
-    }
-
-    function escapeHtml(value) {
-      const el = document.createElement("span");
-      el.textContent = value ?? "";
-      return el.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-    }
-    function fmtPct(v) {
-      if (v === null || v === undefined || Number.isNaN(v)) return "--";
-      return `${v > 0 ? "+" : ""}${Number(v).toFixed(2)}%`;
-    }
-    function pctClass(v) {
-      if (v === null || v === undefined) return "tw-flat";
-      return v > 0 ? "tw-up" : v < 0 ? "tw-down" : "tw-flat";
-    }
-    function fmtTurnover(w) {
-      return w >= 10000 ? `${(w / 10000).toFixed(2)} 億` : `${Math.round(w).toLocaleString()} 萬`;
-    }
-    function showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
-    }
-
-    async function loadData() {
-      const banner = document.getElementById("error-banner");
-      banner.classList.add("hidden");
-      try {
-        const res = await fetch(`./data.json?t=${Date.now()}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        payload = await res.json();
-        stocks = payload.stocks || [];
-        const m = payload.meta || {};
-        document.getElementById("meta-date-badge").textContent = `資料日 ${m.tradeDate || "--"}`;
-        document.getElementById("meta-subtitle").textContent = `最後更新：${m.updatedAt || "--"} · 來源：櫃買中心 OpenAPI、歷史日行情表`;
-        document.getElementById("kpi-total").textContent = String(m.totalRegistered || stocks.length);
-        document.getElementById("kpi-updown").textContent = `${m.summaryDate || ""} 上漲 ${m.increaseCount ?? "--"} 家 / 下跌 ${m.decreaseCount ?? "--"} 家`;
-        document.getElementById("kpi-applicants").textContent = String(m.applicantCount ?? 0);
-        document.getElementById("ipo-count-badge").textContent = String(m.applicantCount ?? 0);
-        document.getElementById("kpi-days").textContent = String(m.historyDays ?? 1);
-        document.getElementById("history-range").textContent = [m.historyStart, m.tradeDate].filter(Boolean).join(" 至 ");
-        renderAll();
-      } catch (err) {
-        banner.textContent = `無法載入 data.json（${err.message}）。請確認已透過 GitHub Pages 或本機 HTTP 伺服器開啟，並已執行 scripts/fetch_esb.py 產生資料檔。`;
-        banner.classList.remove("hidden");
-      }
-    }
-
-    function getFiltered() {
-      const q = state.searchQuery.trim().toLowerCase();
-      return stocks
-        .map(s => ({ ...s, score: computeScore(s) }))
-        .filter(s => {
-          if (s.turnoverWan < state.minTurnoverWan) return false;
-          if (state.preset !== "all" && !(s.dnaTags || []).includes(state.preset)) return false;
-          if (q && !`${s.code} ${s.name} ${s.sector} ${s.ipoStage}`.toLowerCase().includes(q)) return false;
-          return true;
-        })
-        .sort((a, b) => {
-          const dir = state.sortDir === "asc" ? 1 : -1;
-          if (state.sortBy === "code") return a.code.localeCompare(b.code) * dir;
-          if (state.sortBy === "change") {
-            const x = getChangeForTf(a), y = getChangeForTf(b);
-            if (x == null || y == null) return Number(x == null) - Number(y == null);
-            return (x - y) * dir;
-          }
-          const va = a[state.sortBy] ?? -999999;
-          const vb = b[state.sortBy] ?? -999999;
-          return (va - vb) * dir;
-        });
-    }
-
-    function renderScanner() {
-      const filtered = getFiltered();
-      document.getElementById("kpi-matched").textContent = String(filtered.length);
-      document.getElementById("kpi-filter-desc").textContent = `日成交額 ≥ ${state.minTurnoverWan.toLocaleString()} 萬`;
-      document.getElementById("th-change-label").textContent =
-        parseInt(state.timeframe, 10) + " 日漲跌";
-
-      const tbody = document.getElementById("screener-tbody");
-      const showRows = filtered;
-      tbody.innerHTML = showRows.length === 0
-        ? `<tr><td colspan="8" class="py-10 text-center text-slate-400">沒有符合條件的興櫃股，請調低流動性下限或更換濾網。</td></tr>`
-        : showRows.map(s => {
-          const chg = getChangeForTf(s);
-          const isStar = state.watchlist.has(s.code);
-          return `
-            <tr class="hover:bg-blue-50/40 cursor-pointer" data-row-code="${escapeHtml(s.code)}">
-              <td class="py-2.5 pl-4 pr-2">
-                <button type="button" data-star-code="${escapeHtml(s.code)}" class="star-btn p-1 rounded hover:bg-slate-200/70">
-                  <i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-300"}"></i>
-                </button>
-              </td>
-              <td class="py-2.5 px-2">
-                <div class="font-bold text-slate-900">${escapeHtml(s.code)} ${escapeHtml(s.name)}${s.isWarning ? ' <span class="text-[10px] px-1 rounded bg-red-100 text-red-700">注意</span>' : ''}</div>
-                <div class="text-[11px] text-slate-500">${escapeHtml(s.sector)}</div>
-              </td>
-              <td class="py-2.5 px-2 text-right font-semibold tabular-nums">${s.chg1d == null ? "--" : s.price.toFixed(2)}</td>
-              <td class="py-2.5 px-2 text-right font-bold tabular-nums ${pctClass(chg)}">${fmtPct(chg)}</td>
-              <td class="py-2.5 px-2 text-right tabular-nums text-slate-700">${fmtTurnover(s.turnoverWan)}</td>
-              <td class="py-2.5 px-2 text-right tabular-nums font-medium ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</td>
-              <td class="py-2.5 px-2"><span class="text-[11px] px-2 py-0.5 rounded-full border ${s.ipoScore >= 75 ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-slate-100 text-slate-600 border-slate-200"}">${escapeHtml(s.ipoStage)}</span></td>
-              <td class="py-2.5 pl-2 pr-4 text-right"><span class="inline-flex items-center justify-center w-9 py-0.5 rounded text-xs font-bold ${s.score >= 70 ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-800"}">${s.score}</span></td>
-            </tr>
-          `;
-        }).join("");
-
-      if (!window.Chart) {
-        if (document.getElementById("momentumChart")) document.getElementById("momentumChart").parentElement.textContent = "暫時無法載入圖表，請使用下方清單。";
-        return;
-      }
-      const canvas = document.getElementById("momentumChart");
-      if (momentumChartInstance) { momentumChartInstance.destroy(); momentumChartInstance = null; }
-      const topBubble = filtered.filter(s => Number.isFinite(getChangeForTf(s))).sort((a, b) => b.turnoverWan - a.turnoverWan).slice(0, 40);
-      const pts = topBubble.map(s => ({
-        x: getChangeForTf(s),
-        y: s.volRatio,
-        r: Math.max(5, Math.min(18, Math.sqrt(s.turnoverWan / 70))),
-        stock: s
-      }));
-      momentumChartInstance = new Chart(canvas.getContext("2d"), {
-        type: "bubble",
-        data: {
-          datasets: [{
-            data: pts,
-            backgroundColor: pts.map(p => p.x >= 0 ? "rgba(220,38,38,0.55)" : "rgba(22,163,74,0.55)"),
-            borderColor: pts.map(p => p.x >= 0 ? "#b91c1c" : "#15803d"),
-            borderWidth: 1.5
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          onClick: (_e, els) => { if (els[0]) openStockModal(pts[els[0].index].stock.code); },
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              callbacks: {
-                label: (c) => {
-                  const s = c.raw.stock;
-                  return `${escapeHtml(s.code)} ${escapeHtml(s.name)}｜漲跌 ${fmtPct(c.raw.x)}｜量比 ${s.volRatio}x｜成交額 ${fmtTurnover(s.turnoverWan)}`;
-                }
-              }
-            }
-          },
-          scales: {
-            x: { title: { display: true, text: "區間漲跌幅 (%)" }, grid: { color: c => c.tick.value === 0 ? "#94a3b8" : "#f1f5f9" } },
-            y: { title: { display: true, text: "成交量比（倍）" }, beginAtZero: true }
-          }
-        }
-      });
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function renderIpoBoard() {
-      const pipe = (payload && payload.ipoPipeline) || { approved: [], reviewing: [], applying: [] };
-      const q = state.ipoSearch.trim().toLowerCase();
-      const cols = [
-        { title: "已送件申請上櫃", badge: "bg-blue-100 text-blue-800", items: pipe.applying || [] },
-        { title: "已有審議紀錄", badge: "bg-purple-100 text-purple-800", items: pipe.reviewing || [] },
-        { title: "已同意契約・待掛牌", badge: "bg-amber-100 text-amber-800", items: pipe.approved || [] },
-        { title: "歷史紀錄・已掛牌或撤件", badge: "bg-slate-100 text-slate-700", items: pipe.closed || [] }
-      ];
-      document.getElementById("ipo-columns").innerHTML = cols.map(c => {
-        const list = c.items.filter(it => !q || `${escapeHtml(it.name)} ${escapeHtml(it.note)}`.toLowerCase().includes(q));
-        return `
-          <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
-            <div class="p-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h3 class="text-sm font-bold text-slate-900">${c.title}</h3>
-              <span class="text-xs font-bold px-2 py-0.5 rounded-full ${c.badge}">${list.length}</span>
-            </div>
-            <div class="p-3 space-y-2 max-h-[460px] overflow-y-auto">
-              ${list.length === 0 ? `<div class="text-xs text-slate-400 text-center py-6">目前無符合資料</div>` :
-                list.map(it => `
-                  <div class="p-2.5 rounded-lg border ${it.highlight ? "bg-amber-50/60 border-amber-200" : "bg-slate-50 border-slate-200"}">
-                    <div class="text-xs font-bold text-slate-900">${escapeHtml(it.name)}</div>
-                    <div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(it.note)}</div>
-                  </div>`).join("")}
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    function renderDnaTop() {
-      const top = stocks.filter(s => s.turnoverWan >= 300).map(s => ({ ...s, score: computeScore(s) }))
-        .sort((a, b) => b.score - a.score).slice(0, 10);
-      document.getElementById("dna-top-list").innerHTML = top.map((s, i) => `
-        <div data-inspect="${escapeHtml(s.code)}" class="inspect-trigger flex items-center justify-between p-2.5 rounded-lg border border-slate-200 hover:bg-blue-50/40 cursor-pointer">
-          <div class="flex items-center gap-3 min-w-0">
-            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i < 3 ? "bg-amber-500 text-white" : "bg-slate-200 text-slate-700"}">${i + 1}</span>
-            <div class="min-w-0">
-              <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(s.code)} ${escapeHtml(s.name)} <span class="font-normal text-slate-500">· ${escapeHtml(s.sector)}</span></div>
-              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(s.ipoStage)} · 成交額 ${fmtTurnover(s.turnoverWan)} · 營收YoY ${fmtPct(s.revYoy)}</div>
-            </div>
-          </div>
-          <div class="text-right shrink-0">
-            <div class="text-sm font-bold text-blue-700">${s.score} 分</div>
-            <div class="text-[11px] font-semibold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function renderWatchlist() {
-      document.getElementById("watchlist-badge").textContent = String(state.watchlist.size);
-      const list = stocks.filter(s => state.watchlist.has(s.code)).map(s => ({ ...s, score: computeScore(s) }));
-      const el = document.getElementById("watchlist-container");
-      el.innerHTML = list.length === 0
-        ? `<div class="col-span-full bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-400">尚未加入追蹤股，請在「價量動能雷達」點擊星號加入。</div>`
-        : list.map(s => `
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
-            <div class="flex justify-between items-start">
-              <div>
-                <h3 class="text-sm font-bold text-slate-900">${escapeHtml(s.code)} ${escapeHtml(s.name)}</h3>
-                <p class="text-[11px] text-slate-500">${escapeHtml(s.sector)} · ${escapeHtml(s.ipoStage)}</p>
-              </div>
-              <button type="button" data-star-code="${escapeHtml(s.code)}" class="star-btn p-1"><i data-lucide="star" class="w-4 h-4 fill-amber-400 text-amber-500"></i></button>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-lg p-2 text-xs">
-              <div><div class="text-[10px] text-slate-500">均價</div><div class="font-bold">${s.chg1d == null ? "--" : s.price.toFixed(2)}</div></div>
-              <div><div class="text-[10px] text-slate-500">1日漲跌</div><div class="font-bold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div></div>
-              <div><div class="text-[10px] text-slate-500">營收YoY</div><div class="font-bold ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</div></div>
-            </div>
-            <button type="button" data-inspect="${escapeHtml(s.code)}" class="inspect-trigger w-full py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 transition">檢視詳情</button>
-          </div>
-        `).join("");
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function openStockModal(code) {
-      const s = stocks.find(x => x.code === code);
-      if (!s) return;
-      state.selectedStockCode = code;
-      document.getElementById("modal-title").textContent = `${s.code} ${s.name}`;
-      document.getElementById("modal-sector").textContent = s.sector;
-      document.getElementById("modal-ipo-badge").textContent = `IPO 進度：${s.ipoStage}`;
-      const isStar = state.watchlist.has(code);
-      document.getElementById("modal-star-btn").innerHTML = `<i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-400"}"></i>`;
-      document.getElementById("modal-metrics").innerHTML = `
-        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">${s.chg1d == null ? "無成交 · 前均價" : "當日均價"}</div><div class="text-base font-bold">${s.price.toFixed(2)}</div></div>
-        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">1 日漲跌</div><div class="text-base font-bold ${pctClass(s.chg1d)}">${fmtPct(s.chg1d)}</div></div>
-        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">日成交額 / 量比</div><div class="text-sm font-bold">${fmtTurnover(s.turnoverWan)} (${s.volRatio}x)</div></div>
-        <div class="bg-slate-50 rounded-lg p-2.5"><div class="text-[11px] text-slate-500">月營收 YoY</div><div class="text-base font-bold ${pctClass(s.revYoy)}">${fmtPct(s.revYoy)}</div></div>
-      `;
-      document.getElementById("modal-metrics").insertAdjacentHTML("beforeend",
-        '<div class="col-span-full grid grid-cols-3 divide-x border-y py-2 text-center">' +
-        [5,20,60].map(n => {
-          const value = s["chg"+n+"d"], base = payload.meta.baseDates?.[n];
-          return `<div><div class="text-xs text-slate-600">${n} 日漲跌</div><strong class="text-base ${pctClass(value)}">${fmtPct(value)}</strong><div class="text-[10px] text-slate-500">基期 ${escapeHtml(base || "--")}</div></div>`;
-        }).join("") + '</div>');
-      document.getElementById("modal-catalysts").innerHTML = (s.catalysts || [])
-        .map(c => `<div class="p-2 rounded-lg bg-slate-50 border border-slate-100">• ${escapeHtml(c)}</div>`).join("");
-      document.getElementById("stock-modal").classList.remove("hidden");
-      if (window.lucide) lucide.createIcons();
-
-      if (!window.Chart) {
-        document.getElementById("stockHistoryChart").parentElement.classList.add("hidden");
-        return;
-      }
-      const canvas = document.getElementById("stockHistoryChart");
-      if (stockHistoryChartInstance) { stockHistoryChartInstance.destroy(); stockHistoryChartInstance = null; }
-      const hist = s.history && s.history.length ? s.history : [{ d: payload?.meta?.tradeDate || "今日", p: s.price, v: s.volLots }];
-      document.getElementById("history-detail").textContent =
-        `${hist[0].d} 至 ${hist[hist.length-1].d}，共 ${hist.length} 筆。無成交日均價留空。漲跌幅按未還原均價計算，缺少起訖價格時顯示 --。`;
-      stockHistoryChartInstance = new Chart(canvas.getContext("2d"), {
-        data: {
-          labels: hist.map(x => x.d),
-          datasets: [
-            { type: "line", label: "均價（元）", pointRadius: 1.5, data: hist.map(x => x.p), borderColor: "#dc2626", borderWidth: 2, yAxisID: "yP" },
-            { type: "bar", label: "成交量（張）", data: hist.map(x => x.v), backgroundColor: "rgba(59,130,246,0.3)", yAxisID: "yV" }
-          ]
-        },
-        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { legend: { display: true, labels: { boxWidth: 12 } } }, scales: { x: { ticks: { maxTicksLimit: 6, maxRotation: 0, callback(i) {return this.getLabelForValue(i).slice(5)} } }, yP: { position: "left" }, yV: { position: "right", grid: {drawOnChartArea:false}, beginAtZero: true } } }
-      });
-    }
-
-    function toggleWatchlist(code) {
-      if (state.watchlist.has(code)) { state.watchlist.delete(code); showToast(`已移除 ${code}`); }
-      else { state.watchlist.add(code); showToast(`已加入追蹤 ${code}`); }
-      saveWatchlist();
-      renderAll();
-      if (state.selectedStockCode === code) {
-        const isStar = state.watchlist.has(code);
-        document.getElementById("modal-star-btn").innerHTML = `<i data-lucide="star" class="w-4 h-4 ${isStar ? "fill-amber-400 text-amber-500" : "text-slate-400"}"></i>`;
-        if (window.lucide) lucide.createIcons();
-      }
-    }
-
-    function renderAll() {
-      renderScanner();
-      renderIpoBoard();
-      renderDnaTop();
-      renderWatchlist();
-    }
-
-    document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
-      state.activeTab = btn.dataset.tab;
-      document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.activeTab ? "true" : "false"));
-      ["scanner", "ipo", "dna", "watchlist"].forEach(id => document.getElementById(`panel-${id}`).classList.toggle("hidden", id !== state.activeTab));
-      renderAll();
-    }));
-
-    document.querySelectorAll(".tf-btn").forEach(btn => btn.addEventListener("click", () => {
-      const field = "chg" + btn.dataset.tf;
-      if (!stocks.some(s => Number.isFinite(s[field]))) {
-        showToast("歷史資料累積中，尚無此期間的漲跌幅");
-        return;
-      }
-      state.timeframe = btn.dataset.tf;
-      document.querySelectorAll(".tf-btn").forEach(b => {
-        b.className = `tf-btn px-2 sm:px-3 py-1.5 rounded-md text-xs font-semibold ${b.dataset.tf === state.timeframe ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`;
-      });
-      renderScanner();
-    }));
-
-    document.querySelectorAll(".preset-btn").forEach(btn => btn.addEventListener("click", () => {
-      state.preset = btn.dataset.preset;
-      document.querySelectorAll(".preset-btn").forEach(b => {
-        b.className = `preset-btn px-2.5 py-1 rounded-full text-xs font-medium ${b.dataset.preset === state.preset ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700"}`;
-      });
-      renderScanner();
-    }));
-
-    document.getElementById("slider-turnover").addEventListener("input", e => {
-      state.minTurnoverWan = Number(e.target.value) || 0;
-      document.getElementById("label-turnover").textContent = `${state.minTurnoverWan.toLocaleString()} 萬`;
-      renderScanner();
-    });
-    document.getElementById("input-search").addEventListener("input", e => { state.searchQuery = e.target.value; renderScanner(); });
-    document.getElementById("input-ipo-search").addEventListener("input", e => { state.ipoSearch = e.target.value; renderIpoBoard(); });
-    document.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
-      const k = th.dataset.sort;
-      state.sortDir = (state.sortBy === k && state.sortDir === "desc") ? "asc" : "desc";
-      state.sortBy = k;
-      renderScanner();
-    }));
-    ["momentum", "volume", "ipo", "growth"].forEach(k => {
-      document.getElementById(`w-${k}`).addEventListener("input", e => {
-        state.weights[k] = Number(e.target.value);
-        document.getElementById(`w-val-${k}`).textContent = `${state.weights[k]}%`;
-        renderDnaTop();
-        renderScanner();
-      });
-    });
-
-    document.body.addEventListener("click", e => {
-      const star = e.target.closest(".star-btn");
-      if (star) { e.stopPropagation(); toggleWatchlist(star.dataset.starCode); return; }
-      const insp = e.target.closest(".inspect-trigger");
-      if (insp) { openStockModal(insp.dataset.inspect); return; }
-      const row = e.target.closest("tr[data-row-code]");
-      if (row) openStockModal(row.dataset.rowCode);
-    });
-
-    document.getElementById("modal-close-btn").addEventListener("click", () => document.getElementById("stock-modal").classList.add("hidden"));
-    document.getElementById("stock-modal").addEventListener("click", e => { if (e.target.id === "stock-modal") e.target.classList.add("hidden"); });
-    document.getElementById("modal-star-btn").addEventListener("click", () => { if (state.selectedStockCode) toggleWatchlist(state.selectedStockCode); });
-    document.getElementById("btn-reload").addEventListener("click", loadData);
-    document.getElementById("btn-copy-watchlist").addEventListener("click", () => {
-      const list = stocks.filter(s => state.watchlist.has(s.code));
-      if (!list.length) return showToast("追蹤清單為空");
-      const txt = `【台股興櫃追蹤清單 ${payload?.meta?.tradeDate || ""}】\n` + list.map(s =>
-        `- ${s.code} ${s.name}｜均價 ${s.chg1d == null ? "--" : s.price.toFixed(2)} (${fmtPct(s.chg1d)})｜成交額 ${fmtTurnover(s.turnoverWan)}｜營收YoY ${fmtPct(s.revYoy)}｜${s.ipoStage}`
-      ).join("\n");
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => showToast("已複製追蹤摘要"));
-      else { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); showToast("已複製追蹤摘要"); }
-    });
-
-    window.addEventListener("DOMContentLoaded", () => {
-      if (window.lucide) lucide.createIcons();
-      loadData();
-    });
-  </script>
-</body>
-</html>
+const baseStamp=d=>d.meta.tradeDate+' '+(d.meta.updatedAt||'')
+let allData,research,liveRead=false
+async function readJSON(path){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),14000)
+ try{const r=await fetch(path,{cache:'no-store',credentials:'omit',signal:ctrl.signal});if(!r.ok)throw Error(String(r.status));return await r.json()}finally{clearTimeout(timer)}
+}
+function bootError(){
+ document.querySelector('main').innerHTML='<div class="loading">目前無法載入完整資料，請檢查網路後重試。 <button class="quiet" onclick="location.reload()">重新載入</button></div>'
+}
+async function startRadar(){
+ let saved
+ try{saved=JSON.parse(getSaved(key));if(!valid(saved))saved=null}catch{saved=null}
+ const [market,profiles]=await Promise.allSettled([readJSON('./data.json'),readJSON('./research-v5.json')])
+ if(profiles.status!=='fulfilled'||!profiles.value?.['7913']?.f)throw Error('Research unavailable')
+ research=profiles.value
+ let fresh=market.value
+ if(!valid(fresh)&&!saved)try{fresh=await readJSON(sourceURL[1])}catch{}
+ liveRead=!!valid(fresh)&&(!saved||baseStamp(fresh)>=baseStamp(saved))
+ allData=liveRead?fresh:saved
+ if(!allData)throw Error('Quotes unavailable')
+ if(liveRead)persist(key,JSON.stringify(allData))
+ const app=document.createElement('script')
+ app.src='./radar-v5.js'
+ app.onerror=bootError
+ document.body.appendChild(app)
+}
+startRadar().catch(bootError)
+</script></body></html>
