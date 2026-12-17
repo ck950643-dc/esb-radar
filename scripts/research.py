@@ -12,7 +12,6 @@ TW = 'https://www.twse.com.tw/'
 DETAIL = 'https://www.tpex.org.tw/www/zh-tw/company/emergingDetail?code={}&response=json'
 NEWS = 'https://mops.twse.com.tw/mops/api/t05st02'
 ESB = 'https://mis.tpex.org.tw/ib150news.aspx'
-BID = 'https://www.ctbcsec.com/Sale/NewAuction'
 APPLY = TW + 'rwd/zh/company/applylisting?response=json'
 SALE = TW + 'announcement/publicForm?response=json&yy='
 TZ = timezone(timedelta(hours=8))
@@ -123,21 +122,6 @@ def emerging():
             result[m[3]] = [m[3],clean(m[2]),iso(m[1]),'',iso(row[0])]
     require(count)
     return list(result.values())
-
-
-def auctions():
-    page = read_url(BID)
-    require('投標日期' in page and '開標日' in page)
-    result = []
-    for r in table(page):
-        if len(r)<7:
-            continue
-        c = re.match(r'(\d{4,6})\b',r[0])
-        ds = re.findall(r'\d{8}',r[1])
-        if c and len(ds)==2 and iso(r[6]) and iso(ds[0]) and iso(ds[1]):
-            result.append([c[1],iso(ds[0]),iso(ds[1]),iso(r[6])])
-    require(result)
-    return result
 
 
 def profiles():
@@ -340,7 +324,7 @@ def scan(out,today,days,clock):
     return len(out['decisions'])
 
 
-def refresh(previous, stocks, revenues=None, today=None, bootstrap=None, batch=26):
+def refresh(previous, stocks, revenues=None, today=None, bootstrap=None, batch=26, pipeline=None):
     """Update each feed separately. The previous successful values survive outages."""
     today=today or datetime.now(TZ).date()
     stamp=today.isoformat()
@@ -374,13 +358,11 @@ def refresh(previous, stocks, revenues=None, today=None, bootstrap=None, batch=2
         if rows is not None:
             years[str(yr)]=rows
     out['sales']={k:v for k,v in years.items() if int(k)>=today.year-1}
-    auc=run('auc',auctions)
-    if auc:
-        bids={r[0]:r for r in out.get('auc',[]) if r[3]>=str(today.year-1)}
-        for r in auc:
-            if r[0] not in bids or r[1]>=bids[r[0]][1]:
-                bids[r[0]]=r
-        out['auc']=list(bids.values())
+    if pipeline is not None:
+        import listing_dates
+        result=run('listing',lambda:listing_dates.build(out,pipeline,today,run))
+        if result is not None:
+            out['listing']=result
 
     profiles_map=out.setdefault('profiles',{})
     fresh=run('profiles',profiles)
