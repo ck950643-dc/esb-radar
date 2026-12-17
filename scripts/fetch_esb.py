@@ -118,7 +118,7 @@ def apply_history(payload, history):
     return payload
 
 
-def main():
+def fetch_market():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -130,7 +130,7 @@ def main():
     warnings = fetch_json("tpex_esb_warning_information")
 
     highlight = highlight_arr[0] if highlight_arr else {}
-    if not quotes or not revenues or not highlight:
+    if not quotes or not revenues or not highlight or not applicants:
         raise ValueError("Missing TPEx data. Previous version preserved.")
     trade_date = roc_to_iso(quotes[0]["Date"])
     datetime.strptime(trade_date, "%Y-%m-%d")
@@ -139,7 +139,7 @@ def main():
     for row in applicants:
         listing_date = roc_to_iso(row.get("ListingDate"))
         row["closed"] = bool((listing_date and listing_date <= trade_date)
-                             or any(word in (row.get("Note") or "") for word in ("自撤", "撤回", "退件")))
+                             or any(word in (row.get("Note") or "") for word in ("自撤", "撤回", "退件", "撤件", "終止審查")))
 
     # Build lookup maps
     app_map = {}
@@ -306,6 +306,7 @@ def main():
                 f"承銷價：{offer} 元" if offer else "",
                 note
             ] if x]) or "櫃買中心審核進度追蹤中",
+            "dates": [roc_to_iso(row.get("Date")),roc_to_iso(committee),roc_to_iso(sanctioned),roc_to_iso(approved)],
             "highlight": bool(listing or approved or sanctioned)
         }
         if row["closed"]:
@@ -335,8 +336,38 @@ def main():
     }
 
     apply_history(payload, history)
-    OUTPUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
-    print(f"Success! Trade date={trade_date}, stocks={len(stocks)}, history_days={len(dates)}, applicants={len(applicants)}")
+    return payload, revenues
+
+
+def main():
+    import research
+    previous = json.loads(OUTPUT_FILE.read_text(encoding="utf-8")) if OUTPUT_FILE.exists() else {}
+    try:
+        payload, revenues = fetch_market()
+    except Exception as exc:
+        if not previous.get("stocks"):
+            raise
+        print("::warning::Market fetch failed. Preserving quotes:", type(exc).__name__)
+        payload, revenues = previous, None
+        payload["meta"]["stale"] = True
+
+    old = previous.get("research", {})
+    try:
+        payload["research"] = research.refresh(old, payload["stocks"], revenues)
+    except Exception as exc:
+        print("::warning::Research update failed:", type(exc).__name__)
+        payload["research"] = old
+        payload["meta"]["researchStale"] = True
+    else:
+        payload["meta"].pop("researchStale", None)
+    payload["meta"]["publishedAt"] = datetime.now(research.TZ).isoformat(timespec="seconds")
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if len(payload["stocks"]) < 300 or any(ch in data for ch in "<>"):
+        raise ValueError("Invalid publication. Previous data preserved.")
+    tmp = OUTPUT_FILE.with_suffix(".tmp")
+    tmp.write_text(data, encoding="utf-8")
+    tmp.replace(OUTPUT_FILE)
+    print("Published",payload["meta"]["publishedAt"],"quotes",payload["meta"]["tradeDate"])
 
 
 if __name__ == "__main__":

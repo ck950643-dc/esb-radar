@@ -2,7 +2,7 @@ const data={"apps":[["6892","台寶生醫","2026-12-14","","","","","永豐金",
 const updateButton=document.querySelector('#update'),statusText=document.querySelector('#syncState'),autoCheck=document.querySelector('#auto')
 function say(t){statusText.textContent=t}
 function localTime(){return new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
-function newData(d){if(!valid(d))throw Error('資料格式不符');if(baseStamp(d)<=baseStamp(allData)){say('已檢查 '+localTime()+'，沒有較新的行情');return}if(!persist(key,JSON.stringify(d))){say('瀏覽器無法儲存，原資料已保留');return}say('新行情已下載，重新載入中');location.reload()}
+function newData(d){if(!valid(d))throw Error('資料格式不符');if(baseStamp(d)<=baseStamp(allData)){say('已檢查 '+localTime()+'，沒有較新的發布資料');return}if(!persist(key,JSON.stringify(d))){say('瀏覽器無法儲存，原資料已保留');return}say('新資料已下載，重新載入中');location.reload()}
 async function sync(){if(updateButton.disabled)return;updateButton.disabled=true;updateButton.textContent='檢查中…';let found=null
 try{for(let url of sourceURL){let ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),9000);try{let res=await fetch(url+'?v='+Date.now(),{cache:'no-store',credentials:'omit',signal:ctl.signal});if(res.ok){let d=await res.json();if(valid(d)&&(!found||baseStamp(d)>baseStamp(found)))found=d;if(found&&baseStamp(found)>baseStamp(allData))break}}catch{}finally{clearTimeout(timer)}}
 if(found){await updateDailyTotals(found);newData(found);if(tab===0||tab===4){const band=document.querySelector(".marketBand");if(band)band.outerHTML=strip()}}else say('未能讀取正式站，保留 '+allData.meta.tradeDate+' 行情。請檢查網路或稍後再試。')}finally{updateButton.disabled=false;updateButton.textContent='↻ 更新資料'}}
@@ -13,7 +13,49 @@ document.querySelector('#stamp').textContent=allData.meta.tradeDate.replaceAll('
 document.querySelector('#published').textContent='行情檔產生時間 '+allData.meta.updatedAt
 say(liveRead?'已讀取最新發布檔':'無法讀取新檔，顯示上次行情')
 function restore(){try{localStorage.removeItem(dailyCache);localStorage.removeItem(key);localStorage.removeItem('esb.ce.auto');location.reload()}catch{say('瀏覽器禁止儲存')}}
-const initialListings=new Set(Object.keys(research))
+const feed=allData.research||{},checks=feed.status||{}
+const asof=k=>checks[k]?.date?.replaceAll('-','/')||'2026/12/16'
+const stateOf=k=>asof(k)+(checks[k]?.failed?'（沿用）':!checks[k]?'（原始資料）':'')
+const saleYear='sale'+(feed.date||'2026').slice(0,4)
+const boardNews=Object.values(feed.decisions||{}).sort((a,b)=>b.date.localeCompare(a.date))
+const currentMarket=allData.meta.tradeDate
+const noticeURL=item=>{
+ const [year,month]=item.date.split('-')
+ return 'https://mops.twse.com.tw/mops/#/web/t05st01?encodeURIComponent=1&step=1&firstin=1&off=1&queryName=co_id&TYPEK=all&co_id='+item.code+'&year='+(+year-1911)+'&month='+month+'&b_date=01&e_date=31'
+}
+const finOrder=t=>t.includes('Q')?Number('20'+t.slice(0,2)+t.slice(-1)):Number(t+'4')
+function periods(old,updates,rank){
+ const rows=new Map(old.filter(r=>r[0]!=='—').map(r=>[r[0],r]))
+ for(const r of Object.values(updates||{})){
+   const before=rows.get(r[0])
+   rows.set(r[0],r.map((v,i)=>v??before?.[i]??null))
+ }
+ return Array.from(rows.values()).sort((a,b)=>rank(a[0])-rank(b[0]))
+}
+for(const {code,name,sector} of allData.stocks){
+ const z=research[code]??={n:name,b:{intro:sector},r:[],f:[]}
+ const fresh=feed.profiles?.[code]
+ if(fresh){
+  const site=/^https?:\/\//i.test(fresh.site||'')?fresh.site:z.b.site
+  z.b={...z.b,...fresh,site,src:'https://www.tpex.org.tw/zh-tw/esb/listed/company-detail.html?code='+code}
+ }
+ z.f=periods(z.f,feed.reports?.[code],finOrder)
+ if(!z.f.length)z.f=[['—',null,null,null,null]]
+ z.r=periods(z.r,feed.revenue?.[code],x=>Number(x.replace('/',''))).slice(-12)
+}
+if(feed.apps?.length)data.apps=feed.apps
+if(feed.sales&&Object.keys(feed.sales).length)data.sale=Object.values(feed.sales).flat().sort((a,b)=>b[2].localeCompare(a[2]))
+if(feed.auc?.length)data.auc=feed.auc
+function updateStatus(){
+ const keys=[['公司基本資料','profiles'],['營業項目分批查核','detail'],['綜合損益','fin_ci'],['月營收','rev'],['申請上市','apps'],['登錄興櫃','esb'],['申購與抽籤',saleYear],['競拍','auc'],['董事會重訊','news']]
+ const status=document.getElementById('researchDates')
+ if(!status)return
+ status.textContent=keys.map(([n,k])=>n+' '+stateOf(k)).join('　｜　')
+ if(allData.meta.stale||allData.meta.researchStale||Object.values(checks).some(x=>x.failed))say('部分來源沿用上次資料，詳見更新說明')
+}
+updateStatus()
+
+const initialListings=new Set([...Object.keys(research),...Object.keys(feed.profiles||{})])
 for(let s of allData.stocks)if(!research[s.code])research[s.code]={n:s.name,b:{intro:s.sector},f:[['—',null,null,null,null]],r:[]}
 
 const $=s=>document.querySelector(s),M=()=>innerWidth<=650,F=(n,d=2)=>n==null?'—':n.toFixed(d),pct=n=>n==null?'—':'<i class="'+(n>=0?'up':'down')+'">'+(n>0?'+':'')+F(n)+'%</i>',btn=(label,fn,c='')=>'<button class="'+c+'" onclick="'+fn+'">'+label+'</button>',link=(label,url)=>'<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+label+' ↗</a>',by=c=>allS.find(s=>s.code==c),fmt=d=>d.slice(5).replace('-','/'),txt=(x,y,t,a='start',c='#596770',b=400,size=M()?11:13)=>`<text x="${x}" y="${y}" font-size="${size}" text-anchor="${a}" font-weight="${b}" fill="${c}">${t}</text>`,line=(x,y,X,Y,c='#deded4',w=1,ds='')=>`<path d="M${x} ${y} L${X} ${Y}" stroke="${c}" stroke-width="${w}" stroke-dasharray="${ds}"/>`,svg=(w,h)=>`<svg class="chart" viewBox="0 0 ${w} ${h}">`,get=(s,n)=>s['chg'+n+'d']
@@ -315,8 +357,8 @@ for(let i=0;i<=Math.min(4,h.length-1);i++){let n=Math.round(i*(h.length-1)/Math.
 return q+'<path d="'+path+'" fill="none" stroke="#143654" stroke-width="2.4" stroke-linejoin="round" pointer-events="none"/></svg>'}
 const stat=(a,b)=>'<div class="row stat"><span>'+a+'</span><b>'+b+'</b></div>',mops='https://mops.twse.com.tw/',qsite='https://www.qbitsemi.com/zh-tw/investor/page/1',report='https://m.esunsec.com.tw/news/instant-detail.aspx?id=%7B3316EA33-C92C-420B-B1FF-DDB86C338792%7D'
 
-const cut='2026-12-16',now='2026-12-17',allS=allData.stocks.sort((a,b)=>b.turnoverWan-a.turnoverWan),stocks=allS.slice(0,40),ipo=allData.ipoPipeline,docs='https://mops.twse.com.tw/mops/#/web/t57sb01_q1',src=['https://www.twse.com.tw/rwd/zh/company/applylisting?response=html','https://www.tpex.org.tw/zh-tw/mainboard/applying/status/company.html','https://mis.tpex.org.tw/ib150news.aspx','https://www.twse.com.tw/announcement/publicForm?response=html&yy=2026','https://www.ctbcsec.com/Sale/NewAuction','https://money.udn.com/money/story/11074/9897052','https://money.udn.com/money/story/11074/9815022'],events=[],cases=[],navs=['市場總覽','個股研究','掛牌追蹤','IPO 行事曆','價量象限','選股模型','自選股'],scoreW=[30,25,25,20]
-let watch=['3595','3644'],stockQ='',sector='',limit=300,tag='',order='score',reverse=false,channel=0,board='',route='',stage='',query='',calendar='2026-12',selected=now,kind='',calmarket='',view=0,oldTab=0,oldScroll=0,curWatch='',finType=0,homeTab=0,miniKey='7913'
+const cut=feed.date||currentMarket,now=new Date(Date.now()+28800000).toISOString().slice(0,10),allS=allData.stocks.sort((a,b)=>b.turnoverWan-a.turnoverWan),stocks=allS.slice(0,40),ipo=allData.ipoPipeline,docs='https://mops.twse.com.tw/mops/#/web/t57sb01_q1',src=['https://www.twse.com.tw/rwd/zh/company/applylisting?response=html','https://www.tpex.org.tw/zh-tw/mainboard/applying/status/company.html','https://mis.tpex.org.tw/ib150news.aspx','https://www.twse.com.tw/announcement/publicForm?response=html&yy='+now.slice(0,4),'https://www.ctbcsec.com/Sale/NewAuction','https://money.udn.com/money/story/11074/9897052','https://money.udn.com/money/story/11074/9815022'],events=[],cases=[],navs=['市場總覽','個股研究','掛牌追蹤','IPO 行事曆','價量象限','選股模型','自選股'],scoreW=[30,25,25,20]
+let watch=['3595','3644'],stockQ='',sector='',limit=300,tag='',order='score',reverse=false,channel=0,board='',route='',stage='',query='',calendar=now.slice(0,7),selected=now,kind='',calmarket='',view=0,oldTab=0,oldScroll=0,curWatch='',finType=0,homeTab=0,miniKey='7913'
 try{let saved=JSON.parse(localStorage.getItem('esb_radar_live_watchlist'));if(Array.isArray(saved))watch=saved.map(String).filter(c=>allS.some(s=>s.code===c))}catch{}
 const safe=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),D=(s)=>s?s.slice(5).replace('-','/'):'—',stamp=s=>s?.replaceAll('-','/')||'—',cash=s=>s.turnoverWan>=10000?F(s.turnoverWan/10000)+' 億':F(s.turnoverWan,0)+' 萬',cell=(s,k)=>s.history.at(-1).p==null?'—':k==='p'?F(s.price):pct(get(s,k)),title=(en,zh,r='')=>'<div class="intro row wrap"><div><div class="k">'+en+'</div><h1>'+zh+'</h1></div>'+r+'</div>',pick=(label,a,v,fn)=>'<select aria-label="'+label+'" onchange="'+fn+'"><option value="">'+label+'</option>'+a.map(x=>'<option '+(x==v?'selected':'')+'>'+safe(x)+'</option>').join('')+'</select>',tabs=(a,i,f)=>'<div class="tabs">'+a.map((t,j)=>btn(t,f+'('+j+')',i==j?'on':'')).join('')+'</div>',star=c=>btn(watch.includes(String(c))?'★':'☆','toggle('+c+')','watch'),caseOf=c=>cases.find(v=>v.c==c&&!v.closed),ticker=c=>btn(safe(by(c).name),'openStock('+c+')','ticker')+'<small>'+c+'</small>'
 function toggle(c){c=String(c);watch=watch.includes(c)?watch.filter(x=>x!=c):[...watch,c];try{localStorage.setItem('esb_radar_live_watchlist',JSON.stringify(watch))}catch{}let y=scrollY;draw();scrollTo(0,y)}
@@ -325,23 +367,69 @@ function suggest(q){let a=allS.filter(s=>(s.code+s.name).toLowerCase().includes(
 document.addEventListener('click',e=>{if($('.lookup')&&!e.target.closest('.picker'))$('.lookup').innerHTML=''})
 function openStock(c){if(!by(c))return;if(active!=c){quoteState=null;dayFocus.key=''}if(tab!==1){oldTab=tab;oldScroll=scrollY}active=+c;finType=0;go(1)}
 function back(){go(oldTab);scrollTo(0,oldScroll)}
-for(let s of allS){let z=research[s.code],a=s.catalysts.join(' ').match(/(\d{5}) 月營收 ([\d,.]+) 億元/);if(a&&a[1]=='11511'){let r=z.r.at(-1);if(!r||r[0]!='26/11'){let v=Number(a[2].replaceAll(',',''));if(isFinite(v))z.r.push(['26/11',v,null,s.revYoy,null,s.revCumYoy])}else{r[3]=s.revYoy;r[5]=s.revCumYoy}}if(!s.history.at(-1).p)s.chg1d=null;if(a&&a[1]>'11511'){z.r.push([a[1].slice(0,3)-89+'/'+a[1].slice(-2),+a[2].replaceAll(',',''),null,s.revYoy,null,s.revCumYoy]);z.r=z.r.slice(-12)}}
+for(const s of allS)if(!s.history.at(-1).p)s.chg1d=null
 function eventFor(v,date,type,srcIndex){if(date&&!events.some(e=>e.date===date&&e.c===v.c&&e.type===type))events.push({...v,date,type,origin:srcIndex})}
 function addCase(c,n,market,status,dt,b,way,broker,origin,price='',note='',closed=false){let v={c,n,market,status,dt,b,way,broker,origin,price,note,closed};cases.push(v);return v}
-for(let [c,n,ap,re,ok,reg,dt,broker,price,note] of data.apps){let sale=data.sale.find(a=>a[0]==c);dt=sale?.[5]||dt;let v=addCase(c,n,'上市',dt?(dt<=cut?'已掛牌':'已定掛牌日'):reg?'契約報備':ok?'董事會通過':re?'有審議紀錄':'已送件',dt,note.includes('創新板')?'創新板':'一般板',note.includes('櫃轉市')?'上櫃轉上市':n.includes('KY')?'KY 第一上市':'本國初上市',broker,0,sale?.[6]||price,note,!!dt&&dt<=cut);v.dates=[ap,re,ok,reg];eventFor(v,dt,'掛牌',sale?3:0)}
-for(let [k,group] of Object.entries(ipo)){for(let s of group){let c=s.code,sale=data.sale.find(a=>a[0]==c),dt=s.note.match(/掛牌日：(\d{4})(\d\d)(\d\d)/)?.slice(1).join('-')||sale?.[5]||'',st=dt?(dt<=cut?'已掛牌':'已定掛牌日'):({applying:'已送件',reviewing:'有審議紀錄',approved:'同意契約',closed:'已撤件'})[k],v=addCase(c,s.name.split(' (')[0],'上櫃',st,dt,'','',s.note.split(' ·')[0].replace('主辦：',''),1,sale?.[6]||s.note.match(/承銷價：([.\d]+)/)?.[1]||'',s.note,k==='closed');eventFor(v,dt,'掛牌',sale?3:1)}}
-for(let [c,n,dt,broker] of [['7978','明昌國際','17','台新、富邦'],['7979','中欣實業','18','富邦、華南永昌、第一金'],['7982','森森燒肉','18','富邦、玉山'],['7983','欣亞數位','18','統一、國票']]){let v=addCase(c,n,'興櫃','正式公告','2026-12-'+dt,'','',broker,2);eventFor(v,v.dt,'登錄興櫃',2)}
-addCase('','磐石醫藥','興櫃','提前觀察','','','','',5,'','媒體報導規劃於 2026/12/29 登錄，尚未核對正式交易公告。')
-addCase('7916','星耀投控','興櫃','提前觀察','','','','',6,'','公司規劃 2027 年登錄，確切日期以櫃買中心為準。')
-for(let [c,n,start,end,lot,dt,price,ref] of data.sale){let v=cases.find(x=>x.c===c);if(!v)continue;v.offer=[start,end,lot,ref];[start,end,lot].forEach((d,i)=>eventFor(v,d,['申購開始','申購截止','抽籤'][i],3))}
-for(let [c,start,end,result] of data.auc){let v=cases.find(x=>x.c===c);if(!v)continue;v.bid=[start,end,result];[start,end,result].forEach((d,i)=>eventFor(v,d,['競拍開始','競拍截止','開標'][i],4))}
+for(let [c,n,ap,re,ok,reg,dt,broker,price,note,withdrawn] of data.apps){
+ const sale=data.sale.find(a=>a[0]==c&&a[8].includes('初上市')&&a[2]>=ap)
+ dt=withdrawn?'':dt||sale?.[5]||''
+ const status=withdrawn?'已撤件':dt?(dt<=cut?'已掛牌':'已定掛牌日'):reg?'契約報備':ok?'董事會通過':re?'有審議紀錄':'已送件'
+ const v=addCase(c,n,'上市',status,dt,note.includes('創新板')?'創新板':'一般板',note.includes('櫃轉市')?'上櫃轉上市':n.includes('KY')?'KY 第一上市':'本國初上市',broker,0,price||sale?.[6],note,!!withdrawn||!!dt&&dt<=cut)
+ v.dates=[ap,re,ok,reg]
+ eventFor(v,dt,'掛牌',sale?3:0)
+}
+for(let [k,group] of Object.entries(ipo))for(let s of group){
+ const c=s.code,sale=data.sale.find(a=>a[0]==c&&a[8].includes('初上櫃')&&a[2]>=(s.dates?.[0]||''))
+ const listed=s.note.match(/掛牌日：(\d{4})(\d\d)(\d\d)/)?.slice(1).join('-')
+ const withdrawn=k==='closed'&&!listed
+ const dt=withdrawn?'':listed||sale?.[5]||''
+ const st=dt?(dt<=cut?'已掛牌':'已定掛牌日'):({applying:'已送件',reviewing:'有審議紀錄',approved:'同意契約',closed:'已撤件'})[k]
+ const v=addCase(c,s.name.split(' (')[0],'上櫃',st,dt,'','',s.note.startsWith('主辦：')?s.note.split(' ·')[0].replace('主辦：',''):'',1,s.note.match(/承銷價：([.\d]+)/)?.[1]||sale?.[6],s.note,k==='closed'||!!dt&&dt<=cut)
+ v.dates=s.dates
+ eventFor(v,dt,'掛牌',sale?3:1)
+}
+const legacyESB=[['7978','明昌國際','2026-12-17','台新、富邦'],['7979','中欣實業','2026-12-18','富邦、華南永昌、第一金'],['7982','森森燒肉','2026-12-18','富邦、玉山'],['7983','欣亞數位','2026-12-18','統一、國票']]
+for(let [c,n,dt,broker,announced] of feed.esb||legacyESB){
+ const v=addCase(c,n,'興櫃',dt<=cut?'已掛牌':'正式公告',dt,'','',broker||legacyESB.find(a=>a[0]==c)?.[3]||'',2,'',announced?'公告日 '+announced:'',dt<=cut)
+ eventFor(v,dt,'登錄興櫃',2)
+}
+if(cut<'2026-12-29'&&!cases.some(v=>v.n.includes('磐石醫藥')))addCase('','磐石醫藥','興櫃','提前觀察','','','','',5,'','媒體報導規劃於 2026/12/29 登錄，尚未核對正式交易公告。')
+if(cut<'2028'&&!cases.some(v=>v.c=='7916')&&!by('7916'))addCase('7916','星耀投控','興櫃','提前觀察','','','','',6,'','公司規劃 2027 年登錄，確切日期以櫃買中心為準。')
+for(let [c,n,start,end,lot,dt,price,ref,kind,broker] of data.sale){
+ const market=kind.includes('初上櫃')?'上櫃':'上市'
+ let v=cases.find(x=>x.c===c&&x.market===market&&x.status!=='已撤件'&&start>=(x.dates?.[0]||''))
+ if(!v&&dt&&!cases.some(x=>x.market===market&&x.c===c&&x.status==='已撤件'&&start>=x.dates?.[0])){
+  v=addCase(c,n,market,dt<=cut?'已掛牌':'已定掛牌日',dt,kind.includes('創新板')?'創新板':'','',broker,3,price,'依證交所申購公告',dt<=cut)
+  eventFor(v,dt,'掛牌',3)
+ }
+ if(!v)continue
+ v.offer=[start,end,lot,ref]
+ ;[start,end,lot].forEach((d,i)=>eventFor(v,d,['申購開始','申購截止','抽籤'][i],3))
+}
+for(let [c,start,end,result] of data.auc){
+ let v=cases.find(x=>x.c===c&&x.status!=='已撤件'&&x.market!=='興櫃'&&(!x.dt||x.dt>=result)&&start>=(x.dates?.[0]||''))
+ if(!v)continue
+ v.bid=[start,end,result]
+ ;[start,end,result].forEach((d,i)=>eventFor(v,d,['競拍開始','競拍截止','開標'][i],4))
+}
+function official(x){
+ return cases.find(v=>v.c===x.code&&v.market!=='興櫃'&&(x.market===v.market||x.market==='上市或上櫃')&&(!v.dt||v.dt>=x.date)&&(!v.dates?.[0]||v.dates[0]>=x.date))
+}
+for(const x of boardNews){const v=official(x);if(v&&!v.decision)v.decision=x}
+
+
+
+
+
+
+
 events.sort((a,b)=>a.date.localeCompare(b.date)||a.type.localeCompare(b.type));cases.sort((a,b)=>a.closed-b.closed||((a.dt||'z').localeCompare(b.dt||'z')))
-function eventRow(e){return '<button class="event" onclick="inspect('+cases.findIndex(v=>v.c==e.c)+')"><time>'+D(e.date)+'</time><div><b>'+e.n+'</b>　'+e.c+'<small>'+e.market+(e.price?'　承銷價 '+e.price+' 元':'')+'</small></div><span class="pill '+(/掛牌|登錄/.test(e.type)?'gold':'')+'">'+e.type+'</span></button>'}
-function inspect(i){let v=cases[i],d=$('dialog');d.innerHTML='<div class="row"><div class="k">LISTING FILE　／　'+v.market+'</div>'+btn('關閉 ×','this.closest(\'dialog\').close()','quiet')+'</div><h2>'+safe(v.n)+'　'+v.c+'</h2>'+pathDescription(v)+'<p class="note">'+[v.b,v.way,v.status].filter(Boolean).join('　／　')+'</p>'+[ ['券商',v.broker],...['送件','審議紀錄','董事會通過','契約報備'].map((a,j)=>[a,v.dates?.[j]]),['競拍期間',v.bid?.slice(0,2).join(' ～ ')],['開標',v.bid?.[2]],['申購期間',v.offer?.slice(0,2).join(' ～ ')],['抽籤',v.offer?.[2]],['交易日',v.dt],['承銷價',v.price?v.price+' 元':'']].filter(x=>x[1]).map(([k,z])=>stat(k,z)).join('')+(v.note?'<p class="note">'+safe(v.note)+'</p>':'')+'<div class="links">'+link(v.origin>4?'公開報導':'市場資料',src[v.origin])+(v.offer?link('申購日程',src[3]):'')+(v.bid?link('競拍公告',src[4]):'')+'</div><div class="space toolrow">'+(by(v.c)?btn('個股研究 →','openStock('+v.c+')','solid'):'')+(v.dt?btn('看行事曆','toDay(\''+v.dt+'\')','quiet'):'')+'</div>';d.showModal()}
+function eventRow(e){return '<button class="event" onclick="inspect('+cases.findIndex(v=>v.c==e.c&&v.market===e.market&&v.status===e.status)+')"><time>'+D(e.date)+'</time><div><b>' +safe(e.n)+'</b>　'+e.c+'<small>'+e.market+(e.price?'　承銷價 '+e.price+' 元':'')+'</small></div><span class="pill '+(/掛牌|登錄/.test(e.type)?'gold':'')+'">'+e.type+'</span></button>'}
+function inspect(i){let v=cases[i],d=$('dialog');d.innerHTML='<div class="row"><div class="k">LISTING FILE　／　'+v.market+'</div>'+btn('關閉 ×','this.closest(\'dialog\').close()','quiet')+'</div><h2>'+safe(v.n)+'　'+v.c+'</h2>'+pathDescription(v)+(v.decision?'<div class="note">公司董事會決議　'+stamp(v.decision.date)+'　'+link('查閱重訊',noticeURL(v.decision))+'</div>':'')+'<p class="note">'+[v.b,v.way,v.status].filter(Boolean).join('　／　')+'</p>'+[ ['券商',v.broker],...(v.market==='上櫃'?['送件','審議紀錄','核准','同意契約']:['送件','審議紀錄','交易所董事會通過','契約報備']).map((a,j)=>[a,v.dates?.[j]]),['競拍期間',v.bid?.slice(0,2).join(' ～ ')],['開標',v.bid?.[2]],['申購期間',v.offer?.slice(0,2).join(' ～ ')],['抽籤',v.offer?.[2]],['交易日',v.dt],['承銷價',v.price?v.price+' 元':'']].filter(x=>x[1]).map(([k,z])=>stat(k,safe(z))).join('')+(v.note?'<p class="note">'+safe(v.note)+'</p>':'')+'<div class="links">'+link(v.origin>4?'公開報導':'市場資料',src[v.origin])+(v.offer?link('申購日程',src[3]):'')+(v.bid?link('競拍公告',src[4]):'')+'</div><div class="space toolrow">'+(by(v.c)?btn('個股研究 →','openStock('+v.c+')','solid'):'')+(v.dt?btn('看行事曆','toDay(\''+v.dt+'\')','quiet'):'')+'</div>';d.showModal()}
 function toDay(d){selected=d;calendar=d.slice(0,7);view=0;kind=calmarket='';go(3)}
 
 function periodLabel(x){if(x=='—')return '尚無財報';return x.includes('Q')?'20'+x.slice(0,2)+({1:' 首季',2:' 上半年',3:' 前三季'})[x.at(-1)]:x+' 全年'}
-function barChart(a,idx,unit='',month=false){let data=a.map(x=>x[idx]),vals=data.filter(Number.isFinite),w=month?(M()?Math.max(385,a.length*52):710):408,h=month?235:205,base=170,span=w/(a.length||1),bw=Math.min(47,span*.5),high=Math.max(0,...vals),low=Math.min(0,...vals),zero=28+high/(high-low||1)*121,y=n=>zero-n/(high-low||1)*121,q=svg(w,h)
+function barChart(a,idx,unit='',month=false){let data=a.map(x=>x[idx]),vals=data.filter(Number.isFinite),w=month?(M()?Math.max(385,a.length*52):710):Math.max(408,a.length*57),h=month?235:205,base=170,span=w/(a.length||1),bw=Math.min(47,span*.5),high=Math.max(0,...vals),low=Math.min(0,...vals),zero=28+high/(high-low||1)*121,y=n=>zero-n/(high-low||1)*121,q=svg(w,h)
 if(!vals.length)return '<div class="tip space">本期沒有可計算的數值</div>'
 q+=line(0,zero,w,zero,'#bcb59f')
 a.forEach((r,i)=>{let x=span*(i+.5),n=r[idx],isY=r[0].includes('Q'),col=n<0?'#388574':isY?'#b49150':'#193c5b',label=month?r[0].slice(-2)+'月':isY?{1:'首季',2:'上半年',3:'前三季'}[r[0].at(-1)]:'全年'
@@ -350,39 +438,56 @@ q+=txt(x,month?197:181,month?label:isY?'20'+r[0].slice(0,2):r[0],'middle','#5d6b
 return q+'</svg>'}
 function financial(s){let z=research[s.code],f=z.f,r=z.r,l=f.at(-1),hist=finType?f.filter(t=>!t[0].includes('Q')):f,pr=r.at(-1),c=s.code,ref=z.h|| (z.sa?'https://stockanalysis.com/quote/tpex/'+c+'/financials/':'https://goodinfo.tw/tw/StockDetail.asp?STOCK_ID='+c),rp='https://goodinfo.tw/tw/StockAssetsStatus.asp?RPT_CAT=M_QUAR&STOCK_ID='+c
 return `<section id="fin" class="detailSection space"><div class="row wrap"><div><div class="k">FINANCIAL HISTORY</div><h2>獲利趨勢</h2></div>${tabs(['全部期間','只看全年'],finType,'finSwitch')}</div>
-${hist.length?`<div class="finbox">${['每股盈餘 EPS','毛利率','營益率'].map((k,i)=>'<article><div class="row"><h3>'+k+'</h3><strong>'+(hist.at(-1)[i+1]==null?'—':F(hist.at(-1)[i+1])+(i?'%':' 元'))+'</strong></div>'+barChart(hist,i+1,i?'%':' 元')+'</article>').join('')}</div><div class="note">圖上方為各圖最右一期的數值。半年與前三季皆為年初至該期的累計數，未年化。負值以綠色顯示，缺值及無營收時的比率以「—」呈現。</div><details><summary>檢視各期數值與營收</summary><div class="tablebox"><table><tr><th class="l">財報期間</th><th>EPS（元）</th><th>毛利率</th><th>營益率</th><th>營收（億）</th></tr>${hist.slice().reverse().map(t=>'<tr><td class="l">'+periodLabel(t[0])+'</td>'+t.slice(1,5).map((v,i)=>'<td>'+F(v)+(v!=null&&[1,2].includes(i)?'%':'')+'</td>').join('')+'</tr>').join('')}</table></div></details>`:'<p class="tip">此檔所收錄的財報為期中資料，可切換到「全部期間」。</p>'}
-<div class="links">${link('歷史損益來源',ref)}${link('財務報告書查詢',docs)}${link('各季財務報表',rp)}${c=='7913'?link('2026 年第三季公告',report)+link('合併財報專區',qsite):''}</div></section>
-<section id="revenue" class="detailSection panel space"><div class="row wrap"><h2>月營收</h2><small>${pr?'20'+pr[0]+'　單位為新台幣億元':'無可用數據'}</small></div>${pr?`<div class="kv">${[['當月營收',F(pr[1],3)],['月增率',pct(pr[2])],['年增率',pct(pr[3])],['累計年增',pct(pr[5])]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')}</div><div class="grid"><div>${r.length>1?barChart(r,1,' 億',true):'<div class="tip">只取得單月資料，未繪製趨勢。</div>'}</div><div class="tablebox" style="max-height:292px"><table><tr><th>月份</th><th>營收</th><th>月增</th><th>年增</th></tr>${r.slice().reverse().map(t=>'<tr>'+[t[0],F(t[1],3),pct(t[2]),pct(t[3])].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</table></div></div>`:'<p class="note">目前快照沒有可核對的月營收金額。</p>'}<div class="links">${link('月營收明細','https://goodinfo.tw/tw/ShowSaleMonChart.asp?STOCK_ID='+c)}</div></section>`}
+${hist.length?`<div class="finbox">${['每股盈餘 EPS','毛利率','營益率'].map((k,i)=>'<article><div class="row"><h3>'+k+'</h3><strong>'+(hist.at(-1)[i+1]==null?'—':F(hist.at(-1)[i+1])+(i?'%':' 元'))+'</strong></div>'+barChart(hist.slice(-8),i+1,i?'%':' 元')+'</article>').join('')}</div><div class="note">圖表顯示最近八期，完整紀錄可展開下方表格。半年與前三季皆為年初至該期的累計數，未年化。負值以綠色顯示，缺值及無營收時的比率以「—」呈現。</div><details><summary>檢視各期數值與營收</summary><div class="tablebox"><table><tr><th class="l">財報期間</th><th>EPS（元）</th><th>毛利率</th><th>營益率</th><th>營收（億）</th></tr>${hist.slice().reverse().map(t=>'<tr><td class="l">'+periodLabel(t[0])+'</td>'+t.slice(1,5).map((v,i)=>'<td>'+F(v)+(v!=null&&[1,2].includes(i)?'%':'')+'</td>').join('')+'</tr>').join('')}</table></div></details>`:'<p class="tip">此檔所收錄的財報為期中資料，可切換到「全部期間」。</p>'}
+<div class="links">${link('櫃買中心財務資料','https://www.tpex.org.tw/zh-tw/esb/listed/company-detail.html?code='+c)}${link('歷史損益來源',ref)}${link('財務報告書查詢',docs)}${link('各季財務報表',rp)}${c=='7913'?link('2026 年第三季公告',report)+link('合併財報專區',qsite):''}</div></section>
+<section id="revenue" class="detailSection panel space"><div class="row wrap"><h2>月營收</h2><small>${pr?'20'+pr[0]+'　單位為新台幣億元':'無可用數據'}</small></div>${pr?`<div class="kv">${[['當月營收',F(pr[1],3)],['月增率',pct(pr[2])],['年增率',pct(pr[3])],['累計年增',pct(pr[5])]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')}</div><div class="grid"><div>${r.length>1?barChart(r,1,' 億',true):'<div class="tip">只取得單月資料，未繪製趨勢。</div>'}</div><div class="tablebox" style="max-height:292px"><table><tr><th>月份</th><th>營收</th><th>月增</th><th>年增</th></tr>${r.slice().reverse().map(t=>'<tr>'+[t[0],F(t[1],3),pct(t[2]),pct(t[3])].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</table></div></div>`:'<p class="note">目前沒有可核對的月營收金額。</p>'}<div class="links">${link('月營收明細','https://goodinfo.tw/tw/ShowSaleMonChart.asp?STOCK_ID='+c)}</div></section>`}
 function finSwitch(i){finType=i;draw();$('#fin').scrollIntoView()}
 function fullDetail(){let s=by(active),z=research[active],b=z.b,l=z.f.at(-1),p=caseOf(s.code),r=z.r.at(-1),c=s.code,missing=s.history.at(-1).p==null
 return title('COMPANY RESEARCH',safe(s.name)+' <span class="co">'+c+'</span> '+star(c),'<div class="searchline">'+picker()+btn('← 返回','back()','quiet')+'</div>')+`<div class="researchNav">${btn('價量走勢',"jump('price')")}${btn('公司簡介',"jump('info')")}${btn('EPS 與利潤率',"jump('fin')")}${btn('月營收',"jump('revenue')")}${link('財報查詢',docs)}</div>
 <div class="grid"><section id="price" class="panel detailSection"><div class="row wrap"><div class="tags"><span class="chip">${s.sector||'興櫃'}</span>興櫃　${s.isWarning?'注意交易資訊':''}</div>${p?btn(pathOf(p)+' · '+p.status+' →','inspect('+cases.indexOf(p)+')','caption'):'<small>興櫃一般追蹤</small>'}</div>
 <div id="quoteArea">${quotePanel(s)}</div>
 </section>
-<aside class="panel info detailSection" id="info"><div class="k">PROFILE</div><h2>${safe(b.name||s.name)}</h2><p>${safe(b.intro||s.sector)}</p>
+<aside class="panel info detailSection" id="info"><div class="k">PROFILE</div><h2>${safe(b.name||s.name)}</h2><p>${safe(b.intro||s.sector)}</p><div class="note">基本資料 ${stamp(b.asOf)||'—'}　／　業務簡介 ${stamp(b.introDate||(b.intro&&b.intro!==s.sector?'2026-12-16':''))}</div>${boardNews.filter(x=>x.code===c).slice(0,1).map(decisionBox).join('')}
 ${[['董事長',b.chair],['資本額',b.capital],['成立日期',b.since],['登錄興櫃',b.listed]].filter(a=>a[1]).map(([k,v])=>stat(k,safe(v))).join('')}
 <div class="links">${b.site?link('公司官網',safe(b.site)):''}${b.ir&&b.ir!==b.site?link('公司專區',safe(b.ir)):''}${link('公司資料',safe(b.src||'https://goodinfo.tw/tw/BasicInfo.asp?STOCK_ID='+c))}${c==='7913'?link('公司概況 PDF','https://www.tpex.org.tw/storage/emerging_register/2026/05/1777963907_CH_7913.pdf'):''}</div>
 <div class="bottom"><div class="row"><h2>財務摘要</h2><small>${periodLabel(l[0])}</small></div>${stat('EPS',l[1]==null?'—':F(l[1])+' 元')}${stat('毛利率 ／ 營益率',l.slice(2,4).map(v=>v==null?'—':F(v)+'%').join(' ／ '))}${r?stat('20'+r[0]+' 營收',F(r[1],3)+' 億元'):''}<div class="links">${btn('查看歷史圖表 ↓',"jump('fin')",'caption')}${link('近期損益表',safe(z.h||'https://goodinfo.tw/tw/StockFinDetail.asp?RPT_CAT=IS_M_QUAR_ACC&STOCK_ID='+c))}</div></div></aside></div>${financial(s)}`}
 function jump(id){document.getElementById(id).scrollIntoView({behavior:'smooth'})}
 
-function trackTab(i){transition='';channel=i;stage=route=board=query='';draw()}
-function tracking(){let c=['全部','準興櫃','準上櫃','準上市'][channel]
-return title('LISTING WATCH','掛牌追蹤',tabs(['全部','準興櫃','準上櫃','準上市'],channel,'trackTab'))+`<div class="tip">${channel==1?'2026/12/16 快照。正式公告已列出開始交易日。提前觀察收錄公開規劃，不計入確定掛牌或行事曆。':channel==3?'2026/12/16 快照。板別與上市方式可交叉篩選。上櫃轉上市可切換「已掛牌」查看欣雄與凌陽創新。':'上市、興櫃以 2026/12/16 盤後為基準，上櫃依行情檔更新。預設顯示追蹤中案件。審議紀錄僅代表有審議日期。'}</div><div class="filters"><input type="search" aria-label="搜尋掛牌案件" value="${safe(query)}" oninput="query=this.value;drawCases()" placeholder="公司名稱或代號">${pathPick()}${pick('追蹤中',['全部含歷史','正式公告','提前觀察','已送件','有審議紀錄','董事會通過','契約報備','同意契約','已定掛牌日','已掛牌','已撤件'],stage,'stage=this.value;drawCases()')}${[0,3].includes(channel)?pick('所有板別',['一般板','創新板'],board,'board=this.value;drawCases()')+pick('所有上市方式',['本國初上市','上櫃轉上市','KY 第一上市'],route,"route=this.value;if(route==='上櫃轉上市'&&!stage){stage='全部含歷史';draw()}else drawCases()"):''}${btn('清除篩選','trackTab('+channel+')','quiet')}<small id="count"></small></div><div id="cases"></div><div class="mobileHelp">左右滑動查看完整欄位，點公司名稱看掛牌詳情。</div>
+let boardFilter=''
+function decisionBox(x){
+ const v=official(x)
+ return '<div class="resolution"><small>'+stamp(x.date)+'　董事會決議申請'+safe(x.market)+'</small><p>'+safe(x.title)+'</p>'+(x.evidence!==x.title?'<p class="note">'+safe(x.evidence)+'</p>':'')+'<div class="links">'+link('查閱當月重訊',noticeURL(x))+(v?btn('查看申請進度','inspect('+cases.indexOf(v)+')','caption'):'')+'</div></div>'
+}
+function boardPanel(){
+ return '<div class="tip">公開資訊觀測站　／　查核至 '+stateOf('news')+'。按公告日排序，決議申請不計入正式送件。'+(feed.newsStart?'自 '+stamp(feed.newsStart)+' 起收錄，依公告標題及部分決議內文辨識。':'')+(Object.keys(feed.pending||{}).length?'尚有 '+Object.keys(feed.pending).length+' 則候選公告待核對內文。':'')+(feed.missed?.length?'部分日期待補查。':'')+'</div><div class="filters"><input type="search" aria-label="搜尋董事會重訊" value="'+safe(query)+'" oninput="query=this.value;drawCases()" placeholder="公司名稱或代號">'+pick('全部申請市場',['上市','上櫃','上市或上櫃'],boardFilter,'boardFilter=this.value;drawCases()')+btn('清除篩選','trackTab(4)','quiet')+'<small id="count"></small></div><div id="cases"></div>'
+}
+function drawNews(){
+ const items=boardNews.filter(x=>(!boardFilter||boardFilter===x.market)&&(x.code+x.name+x.title).toLowerCase().includes(query.trim().toLowerCase()))
+ $('#count').textContent=items.length+' 則'
+ $('#cases').innerHTML=items.map(x=>{
+  const v=official(x)
+  return '<section class="boardrow"><div><small>'+stamp(x.date)+'</small><h3>'+safe(x.name)+'　'+x.code+'</h3><span class="pill gold">申請'+safe(x.market)+'</span></div><div><b>'+safe(x.title)+'</b>'+(x.evidence!==x.title?'<p class="note">'+safe(x.evidence)+'</p>':'')+'<p class="note">'+(v?'後續進度　'+v.status:'尚未比對到後續正式送件')+'</p><div class="links">'+link('公開資訊觀測站',noticeURL(x))+(by(x.code)?btn('個股研究 →','openStock('+x.code+')','caption'):'')+(v?btn('查看申請進度','inspect('+cases.indexOf(v)+')','caption'):'')+'</div></div></section>'
+ }).join('')||'<p class="tip">目前沒有符合條件的決議公告。</p>'
+}
+function trackTab(i){boardFilter=transition='';channel=i;stage=route=board=query='';draw()}
+function tracking(){const top=title('LISTING WATCH','掛牌追蹤',tabs(['全部','準興櫃','準上櫃','準上市','董事會重訊'],channel,'trackTab'))
+if(channel===4)return top+boardPanel()
+return top+`<div class="tip">上市申請 ${stateOf('apps')}　／　上櫃申請 ${stamp(currentMarket)}　／　興櫃公告 ${stateOf('esb')}。審議日期不代表審議通過。${btn('董事會決議 '+boardNews.length+' 則 →','trackTab(4)','caption')}</div><div class="filters"><input type="search" aria-label="搜尋掛牌案件" value="${safe(query)}" oninput="query=this.value;drawCases()" placeholder="公司名稱或代號">${pathPick()}${pick('追蹤中',['全部含歷史','正式公告','提前觀察','已送件','有審議紀錄','董事會通過','契約報備','同意契約','已定掛牌日','已掛牌','已撤件'],stage,'stage=this.value;drawCases()')}${[0,3].includes(channel)?pick('所有板別',['一般板','創新板'],board,'board=this.value;drawCases()')+pick('所有上市方式',['本國初上市','上櫃轉上市','KY 第一上市'],route,"route=this.value;if(route==='上櫃轉上市'&&!stage){stage='全部含歷史';draw()}else drawCases()"):''}${btn('清除篩選','trackTab('+channel+')','quiet')}<small id="count"></small></div><div id="cases"></div><div class="mobileHelp">左右滑動查看完整欄位，點公司名稱看掛牌詳情。</div>
 <div class="links">${link('證交所申請上市',src[0])}${link('櫃買中心申請上櫃',src[1])}${link('興櫃公告',src[2])}</div><p class="note">箭頭右側是目標市場，是否已掛牌請看最新進度。原市場依興櫃名單、歷史登錄資料及櫃轉市註記標示，無明確紀錄的案件只列目標。預計交易日期依申購撥券日或正式公告列示，點選公司可查看各階段日期及來源。</p>`}
-function drawCases(){let data=cases.filter(v=>(channel==0||v.market==['','興櫃','上櫃','上市'][channel])&&(stage?stage==='全部含歷史'||stage===v.status:!v.closed)&&(!transition||pathOf(v)===transition)&&(!route||v.way===route)&&(!board||v.b===board)&&(v.c+v.n).toLowerCase().includes(query.trim().toLowerCase()));$('#count').textContent=data.length+' 件'
-$('#cases').innerHTML=data.length?`<div class="tablebox sticky scroll"><table><thead><tr><th class="l">公司／代號</th><th>掛牌路徑</th><th>最新進度</th><th>交易日</th><th>板別</th><th>方式</th><th>券商</th><th>承銷價（元）</th><th>資料</th></tr></thead><tbody>${data.map(v=>'<tr><td class="l">'+btn(safe(v.n)+' <small>'+v.c+'</small>','inspect('+cases.indexOf(v)+')','ticker')+'</td><td>'+pathMark(v)+'</td><td><span class="pill '+(v.status=='提前觀察'?'pale':v.dt&&!v.closed?'gold':'')+'">'+v.status+'</span></td><td>'+stamp(v.dt)+'</td><td>'+(v.b||'—')+'</td><td>'+(v.way||'—')+'</td><td>'+(v.broker||'—')+'</td><td>'+(v.price||'—')+'</td><td>'+btn('詳情 →','inspect('+cases.indexOf(v)+')','caption')+'</td></tr>').join('')}</tbody></table></div>`:'<p class="tip">目前沒有符合所有條件的案件，可以改選「全部含歷史」。</p>'}
-const calData=()=>events.filter(e=>e.date.startsWith(calendar)&&(!kind||e.type.includes(kind))&&(!calmarket||e.market===calmarket)),months=Array.from({length:13},(_,i)=>i==12?'2027-01':'2026-'+String(i+1).padStart(2,'0'))
-function shift(n){calendar=months[Math.min(12,Math.max(0,months.indexOf(calendar)+n))];calReset()}
+function drawCases(){if(channel===4)return drawNews();let data=cases.filter(v=>(channel==0||v.market==['','興櫃','上櫃','上市'][channel])&&(stage?stage==='全部含歷史'||stage===v.status:!v.closed)&&(!transition||pathOf(v)===transition)&&(!route||v.way===route)&&(!board||v.b===board)&&(v.c+v.n).toLowerCase().includes(query.trim().toLowerCase()));$('#count').textContent=data.length+' 件'
+$('#cases').innerHTML=data.length?`<div class="tablebox sticky scroll"><table><thead><tr><th class="l">公司／代號</th><th>掛牌路徑</th><th>最新進度</th><th>交易日</th><th>板別</th><th>方式</th><th>券商</th><th>承銷價（元）</th><th>資料</th></tr></thead><tbody>${data.map(v=>'<tr><td class="l">'+btn(safe(v.n)+' <small>'+v.c+'</small>','inspect('+cases.indexOf(v)+')','ticker')+'</td><td>'+pathMark(v)+'</td><td><span class="pill '+(v.status=='提前觀察'?'pale':v.dt&&!v.closed?'gold':'')+'">'+v.status+'</span></td><td>'+stamp(v.dt)+'</td><td>'+(v.b||'—')+'</td><td>'+(v.way||'—')+'</td><td>'+safe(v.broker||'—')+'</td><td>'+safe(v.price||'—')+'</td><td>'+btn('詳情 →','inspect('+cases.indexOf(v)+')','caption')+'</td></tr>').join('')}</tbody></table></div>`:'<p class="tip">目前沒有符合所有條件的案件，可以改選「全部含歷史」。</p>'}
+const calData=()=>events.filter(e=>e.date.startsWith(calendar)&&(!kind||e.type.includes(kind))&&(!calmarket||e.market===calmarket)),months=Array.from({length:37},(_,i)=>new Date(Date.UTC(+now.slice(0,4),+now.slice(5,7)-25+i,1)).toISOString().slice(0,7))
+function shift(n){calendar=months[Math.min(months.length-1,Math.max(0,months.indexOf(calendar)+n))];calReset()}
 function calReset(){selected=calData()[0]?.date||calendar+'-01';draw()}
 function calView(i){view=i;draw()}
 function selectDay(d){selected=d;draw();if(innerWidth<=970)jump('day')}
 function cal(){let ev=calData(),dates=[...new Set(ev.map(e=>e.date))],L=+calendar.slice(5),yr=+calendar.slice(0,4),tot=new Date(yr,L,0).getDate(),j=(new Date(yr,L-1,1).getDay()+6)%7
 let slots=Array.from({length:Math.ceil((j+tot)/7)*7},(_,i)=>{let n=i-j+1;if(n<1||n>tot)return '<div class="blank"></div>';let d=calendar+'-'+String(n).padStart(2,'0'),ar=ev.filter(e=>e.date==d),counts=[...new Set(ar.map(e=>e.type))];return btn('<span>'+n+'</span>'+counts.slice(0,M()?1:2).map(k=>'<span class="pill '+(/掛牌|興櫃/.test(k)?'gold':'')+'">'+(M()?k.slice(0,2):k+' '+ar.filter(e=>e.type==k).length)+'</span>').join('')+(ar.length>1?'<small>'+ar.length+' 件</small>':''),"selectDay('"+d+"')",'calday '+(d===selected?'selected ':'')+(i%7>=5?'weekend':''))}).join('')
-return title('IPO CALENDAR','IPO 行事曆',tabs(['月曆','事件清單'],view,'calView'))+`<div class="filters">${pick('全部事件',['競拍','開標','申購','抽籤','掛牌','登錄興櫃'],kind,'kind=this.value;calReset()')}${pick('所有市場',['上市','上櫃','興櫃'],calmarket,'calmarket=this.value;calReset()')}${btn('回到 12/17',"toDay(now)",'quiet')}${ev.length?btn('匯出本月 .ics','exportCal()','quiet'):''}<small>本月 ${ev.length} 件　／　${dates.length} 個事件日</small></div>
+return title('IPO CALENDAR','IPO 行事曆',tabs(['月曆','事件清單'],view,'calView'))+`<div class="filters">${pick('全部事件',['競拍','開標','申購','抽籤','掛牌','登錄興櫃'],kind,'kind=this.value;calReset()')}${pick('所有市場',['上市','上櫃','興櫃'],calmarket,'calmarket=this.value;calReset()')}${btn('回到今天',"toDay(now)",'quiet')}${ev.length?btn('匯出本月 .ics','exportCal()','quiet'):''}<small>本月 ${ev.length} 件　／　${dates.length} 個事件日</small></div>
 <div class="grid"><section><div class="row calhead">${btn('‹','shift(-1)')}<h2>${yr} 年 ${L} 月</h2>${btn('›','shift(1)')}</div>${view?(ev.length?ev.map(eventRow).join(''):'<p class="tip">本月沒有已收錄的相符事件。</p>'):'<div class="calendar">'+[...'一二三四五六日'].map(s=>'<div class="weekday">'+s+'</div>').join('')+slots+'</div>'}</section>
-<aside id="day" class="homeaside detailSection"><div class="k">${view?'MONTHLY SUMMARY':'DAILY AGENDA'}</div><h2>${view?'本月事件分布':stamp(selected)}</h2><div class="caldetail">${view?[...new Set(ev.map(x=>x.type))].map(k=>stat(k,ev.filter(x=>x.type==k).length+' 件')).join(''):ev.filter(e=>e.date==selected).map(eventRow).join('')||'<div class="note">這一天沒有已收錄的相符事件。</div>'}</div><div class="space tip">2026/12/16 日程快照，僅列可核對日期的事件。預定交易與撥券日可能調整，請以市場公告為準。提前觀察名單不列入。</div></aside></div><div class="links">${link('證交所申購及抽籤',src[3])}${link('競拍專區',src[4])}${link('興櫃交易公告',src[2])}</div><p class="note">收錄 2026 年部分歷史掛牌及 12 月前後初次上市櫃日程，最晚至 2027/01/05。已排除撤銷申購、增資及可轉債。</p>`}
+<aside id="day" class="homeaside detailSection"><div class="k">${view?'MONTHLY SUMMARY':'DAILY AGENDA'}</div><h2>${view?'本月事件分布':stamp(selected)}</h2><div class="caldetail">${view?[...new Set(ev.map(x=>x.type))].map(k=>stat(k,ev.filter(x=>x.type==k).length+' 件')).join(''):ev.filter(e=>e.date==selected).map(eventRow).join('')||'<div class="note">這一天沒有已收錄的相符事件。</div>'}</div><div class="space tip">申購 ${stateOf(saleYear)}　／　競拍 ${stateOf('auc')}　／　興櫃 ${stateOf('esb')}。僅列可核對日期的事件。預定交易與撥券日可能調整，請以市場公告為準。提前觀察名單不列入。</div></aside></div><div class="links">${link('證交所申購及抽籤',src[3])}${link('競拍專區',src[4])}${link('興櫃交易公告',src[2])}</div><p class="note">申購限初次上市櫃，競拍依掛牌案件比對。已排除撤銷申購、增資及可轉債。</p>`}
 function saveFile(content,name,mime){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type:mime}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-function exportCal(){let content=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ESB Radar//TW//ZH'];for(let e of calData()){let day=e.date.replaceAll('-',''),next=new Date(Date.parse(e.date)+86400000).toISOString().slice(0,10).replaceAll('-','');content.push('BEGIN:VEVENT','UID:'+day+'-'+e.c+'-'+events.indexOf(e)+'@esbradar.local','DTSTAMP:20261216T160000Z','DTSTART;VALUE=DATE:'+day,'DTEND;VALUE=DATE:'+next,'SUMMARY:'+e.c+' '+e.n+' '+e.type,'END:VEVENT')}content.push('END:VCALENDAR','');saveFile(content.join('\r\n'),'ESB_'+calendar+'.ics','text/calendar;charset=utf-8')}
+function exportCal(){let content=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ESB Radar//TW//ZH'];for(let e of calData()){let day=e.date.replaceAll('-',''),next=new Date(Date.parse(e.date)+86400000).toISOString().slice(0,10).replaceAll('-','');content.push('BEGIN:VEVENT','UID:'+day+'-'+e.c+'-'+events.indexOf(e)+'@esbradar.local','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),'DTSTART;VALUE=DATE:'+day,'DTEND;VALUE=DATE:'+next,'SUMMARY:'+e.c+' '+e.n+' '+e.type,'END:VEVENT')}content.push('END:VCALENDAR','');saveFile(content.join('\r\n'),'ESB_'+calendar+'.ics','text/calendar;charset=utf-8')}
 
 function deal(s){let w=scoreW,a=[[s.chg1d,.3],[s.chg5d,.35],[s.chg20d,.35]].filter(x=>Number.isFinite(x[0])),blend=a.reduce((z,t)=>z+t[0]*t[1],0)/(a.reduce((z,t)=>z+t[1],0)||1),m=a.length?Math.max(0,Math.min(100,(blend+15)/45*100)):0,v=Math.min(100,Math.min(55,s.volRatio/3*55)+Math.min(45,s.turnoverWan/8000*45));return Math.round((m*w[0]+v*w[1]+s.ipoScore*w[2]+s.growthScore*w[3])/(w.reduce((a,b)=>a+b)||1))}
 function sortBy(x){reverse=order===x?!reverse:false;order=x;drawTable()}
@@ -394,7 +499,7 @@ function homeChoose(c){active=c;draw()}
 function homeSwitch(i){homeTab=i;draw()}
 function home(){let p=by(active),a=stocks.slice().sort((a,b)=>homeTab==1?b.volRatio-a.volRatio:homeTab==2?b.chg1d-a.chg1d:b.turnoverWan-a.turnoverWan),next=events.filter(e=>e.date>=now)
 return strip()+`<div class="homehero grid"><section><div class="intro row wrap"><div><div class="k">EMERGING STOCK RESEARCH</div><h1>興櫃市場總覽</h1></div>${picker()}</div><div class="panel"><div class="row wrap"><h2>價量象限</h2><div class="tools">${[1,5,20,60].map(n=>btn(n+' 日','setP('+n+')',period==n?'on':'')).join('')}</div></div><div class="row note" style="margin-top:8px"><span>量比（倍）　／　${onlyWatch?"自選股":"前 40 檔＋自選"}</span>${btn('完整象限 →','go(4)','caption')}</div>${scatter()}<div class="row tiny"><span>${mode?'等大圓點':'圓面積代表成交額'}</span><span>${period} 日漲跌幅（%） →</span></div>${watchControls()}<div class="readout row"><div><small>${p.code}　${p.sector}</small><b>${p.name}</b></div><div><small>均價</small><b>${cell(p,'p')}</b></div><div><small>${period} 日漲跌</small><b>${cell(p,period)}</b></div><div class="d"><small>量比</small><b>${F(p.volRatio)} 倍</b></div>${btn('個股研究 →','openStock('+active+')','solid')}</div></div></section>
-<aside><div class="homeaside"><div class="row"><h2>熱門個股</h2>${btn('選股模型 →','go(5)','caption')}</div>${tabs(['成交額','量比','日漲幅'],homeTab,'homeSwitch')}<div class="data head"><span>代號／名稱</span><span>均價</span><span>日漲跌</span><span>${homeTab==1?'量比':'成交額'}</span></div>${a.slice(0,5).map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+cell(s,'p')+'</span><span>'+cell(s,1)+'</span><span>'+(homeTab==1?F(s.volRatio)+'×':cash(s))+'</span>','openStock('+s.code+')','data '+(active==s.code?'pick':''))).join('')}<small class="tiny">以成交額前 40 名為範圍</small></div><div class="homeaside space"><div class="row"><h2>IPO 日程 <small>12/16 快照</small></h2>${btn('行事曆 →','toDay(now)','caption')}</div>${next.slice(0,3).map(eventRow).join('')}</div></aside></div><div class="panel space"><div class="row"><h2>掛牌進度</h2>${btn('追蹤全部 →','go(2)','caption')}</div><div class="finbox">${['興櫃','上櫃','上市'].map((m,i)=>{let a=cases.filter(x=>!x.closed&&x.market==m);return '<article><div class="row"><h3>準'+m+'</h3>'+btn(a.length+' 件 →','channel='+(i+1)+';query=transition=stage=route=board=\'\';go(2)','caption')+'</div><p class="note">'+(i==0?'正式公告與提前觀察分列':i==1?'送件、審議及契約進度':'一般板、創新板及轉上市')+'</p></article>'}).join('')}</div></div>`}
+<aside><div class="homeaside"><div class="row"><h2>熱門個股</h2>${btn('選股模型 →','go(5)','caption')}</div>${tabs(['成交額','量比','日漲幅'],homeTab,'homeSwitch')}<div class="data head"><span>代號／名稱</span><span>均價</span><span>日漲跌</span><span>${homeTab==1?'量比':'成交額'}</span></div>${a.slice(0,5).map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+cell(s,'p')+'</span><span>'+cell(s,1)+'</span><span>'+(homeTab==1?F(s.volRatio)+'×':cash(s))+'</span>','openStock('+s.code+')','data '+(active==s.code?'pick':''))).join('')}<small class="tiny">以成交額前 40 名為範圍</small></div><div class="homeaside space"><div class="row"><h2>IPO 日程 <small>申購 ${stateOf(saleYear)}</small></h2>${btn('行事曆 →','toDay(now)','caption')}</div>${next.slice(0,3).map(eventRow).join('')}</div></aside></div><div class="panel space"><div class="row"><h2>掛牌進度</h2>${btn('董事會重訊 '+boardNews.length+' 則','channel=4;query=boardFilter=\'\';go(2)','caption')}${btn('追蹤全部 →','channel=0;query=stage=transition=route=board=\'\';go(2)','caption')}</div><div class="finbox">${['興櫃','上櫃','上市'].map((m,i)=>{let a=cases.filter(x=>!x.closed&&x.market==m&&x.status!=='提前觀察');return '<article><div class="row"><h3>準'+m+'</h3>'+btn(a.length+' 件 →','channel='+(i+1)+';query=transition=stage=route=board=\'\';go(2)','caption')+'</div><p class="note">'+(i==0?'只計正式公告，另列提前觀察':i==1?'送件、審議及契約進度':'一般板、創新板及轉上市')+'</p></article>'}).join('')}</div></div>`}
 function go(i){$('dialog').close();if(i==1&&tab!=1){oldTab=tab;oldScroll=scrollY}if(tab!=i)stockQ='';tab=i;draw();window.scrollTo(0,0)}
 function draw(){if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=navs.map((n,i)=>btn(n,'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab>=5)drawTable();markLists();if(tab===1)bindPicker()}
 document.querySelectorAll('header .brand,#syncbar button,#auto,#sources button').forEach(el=>el.disabled=false)
