@@ -353,7 +353,7 @@ def main():
 
     old = previous.get("research", {})
     try:
-        payload["research"] = research.refresh(old, payload["stocks"], revenues)
+        payload["research"] = research.refresh(old, payload["stocks"], revenues, pipeline=payload["ipoPipeline"])
     except Exception as exc:
         print("::warning::Research update failed:", type(exc).__name__)
         payload["research"] = old
