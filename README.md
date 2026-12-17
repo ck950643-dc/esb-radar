@@ -21,3 +21,12 @@
 python3 scripts/fetch_esb.py
 python3 -m http.server 8000 --directory docs
 ```
+
+## 掛牌、研究與重大訊息更新
+
+原有的 weekday GitHub Actions 執行 scripts/fetch_esb.py，接續呼叫 scripts/research.py。發布檔 docs/data.json 的 research 欄位與行情一起保存。docs/research-v5.json 是歷史底稿，前端依公司、財報期與月份合併歷次資料。第一次讀取及手動更新均比較發布時間，即使行情交易日相同也可載入新公告。
+
+- TPEx OpenAPI 的 mopsfin_t187ap03_R 更新公司基本資料，t187ap05_R 更新月營收，mopsfin_t187ap06_U_* 更新六類損益。毛利率及營益率依累計損益計算，未披露不補零。另分批查核 company/emergingDetail 的主要業務和最近一期報表，每次最多 26 家，優先新股及最久未查者。
+- 證交所 applylisting 提供上市申請，publicForm 提供初次發行申購、抽籤與撥券。剔除取消申購並按市場比對。競拍日取中國信託證券 NewAuction，僅顯示有對應案件的股票。櫃買中心 ib150news 的開始交易公告用於準興櫃。媒體規劃維持人工觀察。
+- 公開資訊觀測站 t05st02 依台灣日期重查近期公告，重疊回查以涵蓋晚間公告，依公司、公告日期及序號去重。對部分董事會概括決議查詢 t05st02_detail，分批續查未完成者。只列出符合文字條件的申請決議，非對所有董事會議事錄的全面查核。追蹤保留一年，後續送件依公司、目標市場及日期比對。重大訊息不加入正式申請數。
+- 各來源分別記錄最近成功查核日。異常保留最近成功資料並標示，檢視 Actions 的 warning 與頁尾更新說明。測試可執行 python3 scripts/test_research.py。
