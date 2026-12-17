@@ -360,6 +360,9 @@ def main():
         payload["meta"]["researchStale"] = True
     else:
         payload["meta"].pop("researchStale", None)
+    if not payload["meta"].get("stale"):
+        from price_history import update
+        update(DOCS_DIR / "series", payload)
     payload["meta"]["publishedAt"] = datetime.now(research.TZ).isoformat(timespec="seconds")
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if len(payload["stocks"]) < 300 or any(ch in data for ch in "<>"):
