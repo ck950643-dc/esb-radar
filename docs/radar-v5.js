@@ -161,9 +161,9 @@ function strip(){
 }
 
 function compareDayVolume(box,r){
- const h=by(box.dataset.stock).history,idx=h.findIndex(x=>x.d===r.d),baseline=h.slice(Math.max(0,idx-20),idx),note=box.querySelector('.dayCompare')
+ const h=historyFor(by(box.dataset.stock)),idx=h.findIndex(x=>x.d===r.d),baseline=h.slice(Math.max(0,idx-20),idx),note=box.querySelector('.dayCompare')
  if(!note)return
- const avg=baseline.length===20&&baseline.every(x=>Number.isFinite(x.v))?baseline.reduce((z,x)=>z+x.v,0)/20:null
+ const avg=baseline.length===20&&(r.seq==null||r.seq-baseline[0].seq===20)&&baseline.every(x=>Number.isFinite(x.v))?baseline.reduce((z,x)=>z+x.v,0)/20:null
  note.innerHTML=avg>0?compHTML(r.v,avg)+'<span class="meanNumber">（前 20 日均量 '+avg.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' 張）</span>':(avg===0?'前 20 日均量為零，無法比較':'前 20 個交易日資料不足')
  note.title='成交量按所選日期往前 20 個交易日計算，包含零成交日，不含所選當日。'
 }
@@ -212,28 +212,145 @@ function tradeStats(h){
 let a=h.filter(goodPrice),v=h.reduce((sum,t)=>sum+(Number.isFinite(t.v)?t.v:0),0),w=a.reduce((sum,t)=>sum+t.v,0)
 return {days:h.length,priced:a.length,mean:a.length?a.reduce((sum,t)=>sum+t.p,0)/a.length:null,volume:h.length?v/h.length:null,weighted:w?a.reduce((sum,t)=>sum+t.p*t.v,0)/w:null,total:v}
 }
-function quoteFor(s){let h=s.history
-if(!quoteState||quoteState.code!==s.code)quoteState={code:s.code,end:h.length-1,start:Math.max(0,h.length-20),mode:60}
-let z=quoteState,first=z.mode==='range'?z.start:Math.max(0,z.end-z.mode+1),series=h.slice(first,z.end+1)
-return {z,series,stats:tradeStats(series),last:h[z.end]}}
+const longCache=new Map(),downloads=new Map(),loadErrors=new Set()
+const historyFor=s=>longCache.get(s.code)||s.history
+function loadLong(s){
+  if(!s||longCache.has(s.code))return
+  const part=Number(s.code)%8
+  if(!downloads.has(part))downloads.set(part,readJSON('./series/'+part+'.json?d='+allData.meta.tradeDate))
+  downloads.get(part).then(data=>{
+    if(longCache.has(s.code))return
+    const dates=data.dates,last=allData.meta.tradeDate
+    if(!dates?.length||!data.stocks||dates.at(-1)<last)throw Error('Incomplete history')
+    const rows=new Map()
+    for(const [index,p,v,t] of data.stocks[s.code]||[]){
+      const d=dates[index]
+      if(d&&d<=last)rows.set(d,{d,p:p===null?null:p/100,v:v/1000,t:t/10000,seq:index})
+    }
+    for(const pt of s.history)rows.set(pt.d,{...pt,seq:dates.indexOf(pt.d)})
+    const h=[...rows.values()].sort((a,b)=>a.d.localeCompare(b.d))
+    longCache.set(s.code,h)
+    loadErrors.delete(s.code)
+    if(quoteState?.code===s.code){
+      for(const k of ['start','end'])quoteState[k]=h.findIndex(v=>v.d===s.history[quoteState[k]].d)
+    }
+    if(tab===1&&active==s.code)renderQuote()
+  }).catch(()=>{
+    downloads.delete(part)
+    loadErrors.add(s.code)
+    if(tab===1&&active==s.code)renderQuote()
+  })
+}
+function monthsBack(day,n){
+  const t=new Date(day+'T00:00:00Z'),date=t.getUTCDate()
+  t.setUTCDate(1)
+  t.setUTCMonth(t.getUTCMonth()-n)
+  t.setUTCDate(Math.min(date,new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate()))
+  return t.toISOString().slice(0,10)
+}
+const windows={half:6,year:12,two:24}
+function quoteFor(s){
+  const h=historyFor(s)
+  if(!quoteState||quoteState.code!==s.code)quoteState={code:s.code,end:h.length-1,start:Math.max(0,h.length-60),mode:60}
+  const z=quoteState,n=windows[z.mode],target=n?monthsBack(h[z.end].d,n):null
+  if(n)z.start=h.findIndex(x=>x.d>=target)
+  else if(typeof z.mode==='number')z.start=Math.max(0,z.end-z.mode+1)
+  const series=h.slice(z.start,z.end+1)
+  return {z,series,stats:tradeStats(series),last:h[z.end],target}
+}
+function changeWindow(start,length){
+  const h=historyFor(by(active)),z=quoteState
+  const first=Math.max(0,Math.min(h.length-length,Math.round(start)))
+  if(first===z.start&&z.end===first+length-1)return
+  const before=$('#quoteArea .dayPicker svg')?.getBoundingClientRect().top
+  Object.assign(z,{mode:'zoom',start:first,end:first+length-1})
+  renderQuote()
+  const after=$('#quoteArea .dayPicker svg')?.getBoundingClientRect().top
+  if(before!=null&&after!=null&&Math.abs(after-before)>1)window.scrollBy({top:after-before,behavior:'instant'})
+}
+function scaleWindow(factor,ratio=0.5){
+  const h=historyFor(by(active)),z=quoteState,len=z.end-z.start+1
+  if(factor<1&&len<=5)return false
+  const size=Math.min(h.length,Math.max(5,Math.round(len*factor)))
+  if(size===len)return false
+  changeWindow(z.start+(len-size)*Math.max(0,Math.min(1,ratio)),size)
+  return true
+}
+function navigatorBar(h,z){
+  const prices=h.filter(goodPrice).map(x=>x.p),lo=Math.min(...prices),span=Math.max(.01,Math.max(...prices)-lo)
+  const x=i=>i*1000/Math.max(1,h.length-1)
+  const path=h.map((v,i)=>goodPrice(v)?((goodPrice(h[i-1])&&(!v.seq||v.seq===h[i-1].seq+1))?'L':'M')+x(i).toFixed(1)+' '+(40-(v.p-lo)*34/span).toFixed(1):'').join(' ')
+  const width=z.end-z.start+1
+  return '<div class="navHistory"><div class="trendRow"><small>'+(M()?'拖曳下方色塊移動區間':'圖上滾輪縮放 · 拖曳下方色塊移動區間')+'</small><div><button aria-label="縮小走勢" onclick="scaleWindow(1.5)" '+(width>=h.length?'disabled':'')+'>−</button><button aria-label="放大走勢" onclick="scaleWindow(0.7)" '+(width<=5?'disabled':'')+'>＋</button></div></div><div class="trendTrack" role="slider" aria-label="移動價量區間" tabindex="0" aria-valuemin="0" aria-valuemax="'+(h.length-width)+'" aria-valuenow="'+z.start+'" aria-valuetext="'+stamp(h[z.start].d)+' 至 '+stamp(h[z.end].d)+'"><svg viewBox="0 0 1000 46" preserveAspectRatio="none" aria-hidden="true"><path d="'+path+'" fill="none" stroke="#42637b" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg><i style="left:'+z.start*100/h.length+'%;width:'+width*100/h.length+'%"></i></div><div class="trendRow"><small>'+stamp(h[0].d)+'</small><small>'+stamp(h.at(-1).d)+'</small></div></div>'
+}
+function bindNavigator(){
+  const track=$('.trendTrack')
+  if(!track)return
+  const h=historyFor(by(active)),z=quoteState,len=z.end-z.start+1
+  track.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+    e.preventDefault()
+    changeWindow(e.key==='Home'?0:e.key==='End'?h.length:z.start+(e.key==='ArrowLeft'?-1:1)*Math.max(1,Math.round(len/10)),len)
+    $('.trendTrack')?.focus({preventScroll:true})
+  }
+  track.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary||len===h.length)return
+    const rect=track.getBoundingClientRect(),initial=(e.clientX-rect.left)*h.length/rect.width
+    const offset=initial>=z.start&&initial<=z.end+1?initial-z.start:len/2
+    const root=$('#quoteArea')
+    root.setPointerCapture(e.pointerId)
+    let raf=0
+    const move=event=>{
+      if(event.pointerId!==e.pointerId)return
+      cancelAnimationFrame(raf)
+      raf=requestAnimationFrame(()=>{
+        if(tab===1&&quoteState===z)changeWindow((event.clientX-rect.left)*h.length/rect.width-offset,len)
+      })
+    }
+    move(e)
+    root.onpointermove=move
+    root.onlostpointercapture=ev=>{if(ev.pointerId===e.pointerId)root.onpointermove=root.onlostpointercapture=null}
+  }
+}
+function financialSummary(s,z){
+  const year=Number(currentMarket.slice(0,4)),years=[year-2,year-1,year]
+  const cols=years.map(y=>z.f.filter(row=>row[0]===String(y)||row[0].startsWith(String(y).slice(2)+'Q')).at(-1))
+  const title=years.map((y,i)=>{
+    const row=cols[i],span=row?periodLabel(row[0]).slice(5):(s.code==='7918'&&y===2024?'未成立':'尚無資料')
+    return '<th scope="col">'+y+'<small>'+span+'</small></th>'
+  }).join('')
+  const body=['EPS（元）','毛利率','營益率','營收（億）'].map((label,i)=>{
+    const cells=cols.map(row=>{
+      const n=row?.[i+1],ratio=i===1||i===2
+      const value=n==null?'—':ratio?(Math.abs(n)>=1000?Math.round(n):F(n))+'%':F(n,i===3&&n>0&&n<.01?5:2)
+      return '<td>'+value+'</td>'
+    }).join('')
+    return '<tr><th scope="row">'+label+'</th>'+cells+'</tr>'
+  }).join('')
+  const notes={'7918':'2025 年 3 月成立，首年未滿一年。','7972':'2024 年為分割前事業，2025 年列分割後公司數字，兩期不可直接比較。','7968':'2024 年 2 月成立，首年未滿一年。'}
+  return '<div class="row"><h2>財務摘要</h2><small>近三年</small></div><table class="threeYear" aria-label="近三年財務摘要"><thead><tr><th scope="col">指標</th>'+title+'</tr></thead><tbody>'+body+'</tbody></table><small class="yearNote">各期依實際財報列示，期中數字為年初至該季累計，未年化。'+(notes[s.code]||'')+'</small>'
+}
 function switchPeriod(n){quoteState.mode=n;renderQuote()}
-function dateChange(k,q){let z=quoteState;z[k]=Number(q);if(z.start>z.end){if(k==='end')z.start=z.end;else z.end=z.start}renderQuote()}
+function dateChange(k,q){let z=quoteState;if(z.mode==='zoom'&&k==='end')z.start=Math.max(0,Number(q)-(z.end-z.start));z[k]=Number(q);if(z.start>z.end){if(k==='end')z.start=z.end;else z.end=z.start}renderQuote()}
 function resetQuote(){quoteState=null;renderQuote()}
 function renderQuote(){let box=$('#quoteArea');dayFocus.key='';box.innerHTML=quotePanel(by(active));bindPicker()}
 function quotePanel(s){
-let h=s.history,{z,series,stats:a,last:l}=quoteFor(s),single=z.mode===1,range=z.mode==='range',latest=z.end===h.length-1,base=h[z.end-1],diff=goodPrice(l)?latest?s.chg1d:goodPrice(base)?(l.p/base.p-1)*100:null:null
-let price=goodPrice(l)?F(l.p):'—',dd=stamp(l.d),short=(!range&&z.mode>a.days),label=short?'可用 '+a.days+' 日':range?'自訂 '+a.days+' 日':z.mode+' 個交易日'
+let h=historyFor(s),{z,series,stats:a,last:l,target}=quoteFor(s),single=z.mode===1,range=z.mode==='range',latest=z.end===h.length-1,base=l.seq==null?h[z.end-1]:h.find(x=>x.seq===l.seq-1),diff=goodPrice(l)?latest?s.chg1d:goodPrice(base)?(l.p/base.p-1)*100:null:null
+let price=goodPrice(l)?F(l.p):'—',dd=stamp(l.d),short=(!range&&z.mode>a.days),label=short?'可用 '+a.days+' 日':range?'自訂 '+a.days+' 日':a.days+' 個交易日'
 let ddList=(k,title)=>'<label>'+title+'<select aria-label="'+title+'" onchange="dateChange(\''+k+'\',this.value)">'+h.map((v,i)=>'<option value="'+i+'" '+(i==z[k]?'selected':'')+'>'+stamp(v.d)+'</option>').reverse().join('')+'</select></label>'
-let before=h.slice(Math.max(0,z.end-20),z.end).filter(t=>t.v>0),volR=latest?s.volRatio:before.length===0?null:l.v/(before.reduce((sum,t)=>sum+t.v,0)/before.length)
+let before=h.slice(Math.max(0,z.end-20),z.end).filter(t=>t.v>0&&(l.seq==null||l.seq-t.seq<=20)),volR=latest?s.volRatio:before.length===0?null:l.v/(before.reduce((sum,t)=>sum+t.v,0)/before.length)
 let items=[['成交額',cash({turnoverWan:l.t})],['成交量（張）',F(l.v)],['量比',volR==null?'—':F(volR)+' 倍'],['最新營收年增',pct(s.revYoy)]]
 let out='<div class="price qprice"><span class="num">'+price+'</span><b>'+pct(diff)+'</b><small><strong>'+dd+'</strong>　'+(goodPrice(l)?'日均價（元）':'無成交')+'</small></div><div class="kv qkv">'+items.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'
-out+='<div class="returns qret">'+[5,20,60].map(n=>{let orig=h[z.end-n],b=latest?allData.meta.baseDates[n]:orig?.d,p=latest?cell(s,n):goodPrice(orig)&&goodPrice(l)?pct((l.p/orig.p-1)*100):'—';return '<div><small>'+n+' 日漲跌</small><b>'+p+'</b><small>'+(b?'基期 '+D(b):'無基期')+'</small></div>'}).join('')+'</div>'
-out+='<div class="qheader row wrap"><h3>歷史價量</h3><div class="tabs qtabs">'+[1,10,20,60,'range'].map(n=>btn(n===1?'單日':n==='range'?'自訂區間':n+' 日','switchPeriod('+(n==='range'?"\'range\'":n)+')',z.mode===n?'on':'')).join('')+'</div></div>'
+out+='<div class="returns qret">'+[5,20,60].map(n=>{let orig=l.seq==null?h[z.end-n]:h.find(x=>x.seq===l.seq-n),b=latest?allData.meta.baseDates[n]:orig?.d,p=latest?cell(s,n):goodPrice(orig)&&goodPrice(l)?pct((l.p/orig.p-1)*100):'—';return '<div><small>'+n+' 日漲跌</small><b>'+p+'</b><small>'+(b?'基期 '+D(b):'無基期')+'</small></div>'}).join('')+'</div>'
+out+='<div class="qheader row wrap"><h3>歷史價量</h3><div class="tabs qtabs">'+[1,10,20,60,'half','year','two','range'].map(n=>btn(({1:'單日',half:'半年',year:'1 年',two:'2 年',range:'自訂區間'})[n]||n+' 日',"switchPeriod("+(typeof n==='number'?n:"'"+n+"'")+")",z.mode===n?'on':'')).join('')+'</div></div>'
+if(!longCache.has(s.code))out+='<small class="historyStatus" role="status">'+(loadErrors.has(s.code)?'目前僅有近期價量。'+btn('重試載入兩年資料','loadLong(by(active))','caption'):'正在載入近兩年價量…')+'</small>'
+else if(target&&h[0].d>target&&Date.parse(h[0].d)-Date.parse(target)>7*86400000)out+='<small class="historyStatus">此區間的可用紀錄自 '+stamp(h[0].d)+' 起，僅計入實際收錄日。</small>'
 out+='<div class="dateLine">'+(range?ddList('start','起日'):'')+ddList('end',range?'迄日':single?'交易日':'截至')+btn('回到最新','resetQuote()','caption')+'</div>'
 out+='<div class="qstats"><div class="row wrap"><b>'+(single?'單日明細':label)+'</b><small>'+stamp(series[0].d)+(a.days>1?' – '+dd:'')+'</small></div><div class="qm">'+(single?[['日均價（元）',price],['成交量（張）',F(l.v)],['成交額（萬）',F(l.t)]]:[['平均價（元）',F(a.mean)],['日均量（張）',F(a.volume)],['量加權均價（元）',F(a.weighted)]]).map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div></div>'
 if(short)out+='<p class="short">不足 '+z.mode+' 日，以上僅計入實際收錄的 '+a.days+' 個交易日。</p>'
 if(!latest||!a.priced||a.priced<a.days)out+='<p class="short">共 '+a.days+' 個交易日，'+a.priced+' 日有成交。'+(!latest?'漲跌幅及量比限可用歷史，營收及公司資訊仍顯示最新收錄資料。':'')+'</p>'
 if(!single&&a.days>=2&&a.priced){out+='<div class="row qlegend"><small>━ 日均價（元）</small><small>▮ 成交量（張）</small></div>'+historyChart({...s,history:series})}
+if(!single&&h.length>1)out+=navigatorBar(h,z)
 out+='<div class="compTitle row wrap"><h3>各期平均</h3><small>截至 '+dd+'，含當日</small></div><table class="qtable"><thead><tr><th class="l">交易日</th><th>平均價（元）</th><th>日均量（張）</th><th>有成交</th></tr></thead><tbody>'+[10,20,60].map(n=>{let b=tradeStats(h.slice(Math.max(0,z.end-n+1),z.end+1));return '<tr class="'+(z.mode===n?'selected':'')+'"><td class="l">'+btn(n+' 日','switchPeriod('+n+')','caption')+'</td><td>'+ (b.days==n?F(b.mean):'—')+'</td><td>'+(b.days==n?F(b.volume):'—')+'</td><td>'+(b.days<n?'僅 '+b.days+' 日':b.priced+' / '+n)+'</td></tr>'}).join('')+'</tbody></table>'
 out+='<details><summary>計算方式與逐日明細</summary><p class="note">區間含起訖交易日。平均價為有成交日的日均價算術平均。日均量包含零成交日，單位為張。量加權均價以每日均價乘當日張數加總，除以成交總張數。未還原除權息。比較表未滿指定天數時不列平均值。</p><div class="tablebox daily"><table><thead><tr><th class="l">交易日</th><th>日均價</th><th>成交張數</th><th>成交萬</th></tr></thead><tbody>'+series.slice().reverse().map(t=>'<tr><td class="l">'+stamp(t.d)+'</td><td>'+F(t.p)+'</td><td>'+F(t.v,3)+'</td><td>'+F(t.t)+'</td></tr>').join('')+'</tbody></table></div></details>'
 return out
@@ -279,7 +396,7 @@ function historyChart(s){
   return '<div class="dayPicker" data-key="'+key+'" data-stock="'+s.code+'" data-beg="'+h[0].d+'" data-end="'+h.at(-1).d+'" data-lock="'+selected+'" data-idx="-1"><div class="dayCard"><button type="button" class="dayPrev" aria-label="前一交易日" title="前一交易日">‹</button><div class="dayItems" aria-live="polite"></div><button type="button" class="dayNext" aria-label="下一交易日" title="下一交易日">›</button></div><div class="dayCompare"></div>'+chart+'<div class="dayTip"><span>點圖選日期，左右移動逐日查看</span><button type="button" class="dayReset">回到區間末日</button></div></div>'
 }
 const dayFocus={key:'',lock:-1}
-function dayRows(box){return by(box.dataset.stock).history.filter(r=>r.d>=box.dataset.beg&&r.d<=box.dataset.end)}
+function dayRows(box){return historyFor(by(box.dataset.stock)).filter(r=>r.d>=box.dataset.beg&&r.d<=box.dataset.end)}
 function paintDay(box,idx,lock=false){
   let h=dayRows(box),svgBox=box.querySelector('svg')
   idx=Math.max(0,Math.min(h.length-1,idx))
@@ -302,6 +419,7 @@ function paintDay(box,idx,lock=false){
   svgBox.querySelector('.day-guide').innerHTML=marker
 }
 function bindPicker(){
+  bindNavigator()
   const box=document.querySelector('#quoteArea .dayPicker')
   if(!box||box.dataset.ready)return
   box.dataset.ready='1'
@@ -315,6 +433,11 @@ function bindPicker(){
     const tick=e.target?.dataset?.tick
     return tick===undefined?Math.round((x-Number(chart.dataset.first))/Number(chart.dataset.step)):Number(tick)
   }
+  chart.addEventListener('wheel',e=>{
+    if(e.ctrlKey||e.metaKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY))return
+    const ratio=indexAt(e)/end
+    if(scaleWindow(e.deltaY>0?1.35:0.74,ratio))e.preventDefault()
+  },{passive:false})
   let drag=null
   chart.addEventListener('pointerdown',e=>{
     if(!e.isPrimary||e.button!==0)return
@@ -352,9 +475,9 @@ function baseQuoteChart(s){
 let h=s.history,m=M(),w=m?355:860,H=m?215:266,L=m?41:52,R=w-(m?44:63),B=H-30,top=20,prices=h.map(v=>v.p).filter(Boolean),vl=Math.max(...h.map(v=>v.v)),min=Math.min(...prices),max=Math.max(...prices),unit=(max-min)<5?.25:(max-min)<20?1:5,step=Math.ceil((max-min)/4/unit)*unit||1,lo=Math.floor(min/step)*step,hi=Math.max(lo+step,Math.ceil(max/step)*step),N=(hi-lo)/step,V=Math.max(N,Math.ceil(vl/N/10)*N*10),pad=Math.min(14,(R-L)/h.length*.41),X=i=>L+pad+(R-L-2*pad)*i/Math.max(1,h.length-1),Y=n=>B-(n-lo)/(hi-lo)*(B-top),q=svg(w,H)
 for(let j=0;j<=N;j++){let y=Y(lo+j*step);q+=line(L,y,R,y)+txt(L-6,y+4,lo+j*step,'end')+txt(R+6,y+4,Math.round(j*V/N),'start','#8c6b31')}
 let path='';h.forEach((v,i)=>{let x=X(i),b=Math.min(24,(R-L)/h.length*.64),z=v.v/V*(B-top);q+=`<rect x="${x-b/2}" y="${B-z}" width="${b}" height="${z}" fill="#d6bd87" opacity=".75"><title>${v.d}　${F(v.v)} 張</title></rect>`
-if(v.p!=null){let y=Y(v.p);path+=((i&&h[i-1].p!=null)?'L':'M')+x+' '+y+' ';q+=`<circle cx="${x}" cy="${y}" r="${i==h.length-1?4:2}" fill="#143654"><title>${v.d}　${v.p} 元</title></circle>`}})
-for(let i=0;i<=Math.min(4,h.length-1);i++){let n=Math.round(i*(h.length-1)/Math.min(4,h.length-1)||0);q+=txt(X(n),H-7,fmt(h[n].d),i==0?'start':i==Math.min(4,h.length-1)?'end':'middle')}
-return q+'<path d="'+path+'" fill="none" stroke="#143654" stroke-width="2.4" stroke-linejoin="round" pointer-events="none"/></svg>'}
+if(v.p!=null){let y=Y(v.p);path+=((i&&h[i-1].p!=null&&(v.seq==null||v.seq===h[i-1].seq+1))?'L':'M')+x+' '+y+' ';q+=`<circle cx="${x}" cy="${y}" r="${i==h.length-1?4:h.length>100?.6:2}" fill="#143654"><title>${v.d}　${v.p} 元</title></circle>`}})
+for(let i=0;i<=Math.min(4,h.length-1);i++){let n=Math.round(i*(h.length-1)/Math.min(4,h.length-1)||0);q+=txt(X(n),H-7,h.length>100?h[n].d.slice(2,7).replace('-','/'):fmt(h[n].d),i==0?'start':i==Math.min(4,h.length-1)?'end':'middle')}
+return q+'<path d="'+path+'" fill="none" stroke="#143654" stroke-width="'+(h.length>100?1.5:2.4)+'" stroke-linejoin="round" pointer-events="none"/></svg>'}
 const stat=(a,b)=>'<div class="row stat"><span>'+a+'</span><b>'+b+'</b></div>',mops='https://mops.twse.com.tw/',qsite='https://www.qbitsemi.com/zh-tw/investor/page/1',report='https://m.esunsec.com.tw/news/instant-detail.aspx?id=%7B3316EA33-C92C-420B-B1FF-DDB86C338792%7D'
 
 const cut=feed.date||currentMarket,now=new Date(Date.now()+28800000).toISOString().slice(0,10),allS=allData.stocks.sort((a,b)=>b.turnoverWan-a.turnoverWan),stocks=allS.slice(0,40),ipo=allData.ipoPipeline,docs='https://mops.twse.com.tw/mops/#/web/t57sb01_q1',src=['https://www.twse.com.tw/rwd/zh/company/applylisting?response=html','https://www.tpex.org.tw/zh-tw/mainboard/applying/status/company.html','https://mis.tpex.org.tw/ib150news.aspx','https://www.twse.com.tw/announcement/publicForm?response=html&yy='+now.slice(0,4),'https://www.twse.com.tw/announcement/auction?response=html&yy='+now.slice(0,4),'https://money.udn.com/money/story/11074/9897052','https://money.udn.com/money/story/11074/9815022'],events=[],cases=[],navs=['市場總覽','個股研究','掛牌追蹤','IPO 行事曆','價量象限','選股模型','自選股'],scoreW=[30,25,25,20]
@@ -548,7 +671,7 @@ return title('COMPANY RESEARCH',safe(s.name)+' <span class="co">'+c+'</span> '+s
 <aside class="panel info detailSection" id="info"><div class="k">PROFILE</div><h2>${safe(b.name||s.name)}</h2><p>${safe(b.intro||s.sector)}</p><div class="note">基本資料 ${stamp(b.asOf)||'—'}　／　業務簡介 ${stamp(b.introDate||(b.intro&&b.intro!==s.sector?'2026-12-16':''))}</div>${boardNews.filter(x=>x.code===c).slice(0,1).map(decisionBox).join('')}
 ${[['董事長',b.chair],['資本額',b.capital],['成立日期',b.since],['登錄興櫃',b.listed]].filter(a=>a[1]).map(([k,v])=>stat(k,safe(v))).join('')}
 <div class="links">${b.site?link('公司官網',safe(b.site)):''}${b.ir&&b.ir!==b.site?link('公司專區',safe(b.ir)):''}${link('公司資料',safe(b.src||'https://goodinfo.tw/tw/BasicInfo.asp?STOCK_ID='+c))}${c==='7913'?link('公司概況 PDF','https://www.tpex.org.tw/storage/emerging_register/2026/05/1777963907_CH_7913.pdf'):''}</div>
-<div class="bottom"><div class="row"><h2>財務摘要</h2><small>${periodLabel(l[0])}</small></div>${stat('EPS',l[1]==null?'—':F(l[1])+' 元')}${stat('毛利率 ／ 營益率',l.slice(2,4).map(v=>v==null?'—':F(v)+'%').join(' ／ '))}${r?stat('20'+r[0]+' 營收',F(r[1],3)+' 億元'):''}<div class="links">${btn('查看歷史圖表 ↓',"jump('fin')",'caption')}${link('近期損益表',safe(z.h||'https://goodinfo.tw/tw/StockFinDetail.asp?RPT_CAT=IS_M_QUAR_ACC&STOCK_ID='+c))}</div></div></aside></div>${financial(s)}`}
+<div class="bottom">${financialSummary(s,z)}${r?stat('20'+r[0]+' 營收',F(r[1],3)+' 億元'):''}<div class="links">${z.brief?link("公司概況書",safe(z.brief)):""}${btn('查看歷史圖表 ↓',"jump('fin')",'caption')}${link('近期損益表',safe(z.h||'https://goodinfo.tw/tw/StockFinDetail.asp?RPT_CAT=IS_M_QUAR_ACC&STOCK_ID='+c))}</div></div></aside></div>${financial(s)}`}
 function jump(id){document.getElementById(id).scrollIntoView({behavior:'smooth'})}
 
 let boardFilter=''
@@ -639,7 +762,7 @@ function home(){let p=by(active),a=stocks.slice().sort((a,b)=>homeTab==1?b.volRa
 return strip()+`<div class="homehero grid"><section><div class="intro row wrap"><div><div class="k">EMERGING STOCK RESEARCH</div><h1>興櫃市場總覽</h1></div>${picker()}</div><div class="panel"><div class="row wrap"><h2>價量象限</h2><div class="tools">${[1,5,20,60].map(n=>btn(n+' 日','setP('+n+')',period==n?'on':'')).join('')}</div></div><div class="row note" style="margin-top:8px"><span>量比（倍）　／　${onlyWatch?"自選股":"前 40 檔＋自選"}</span>${btn('完整象限 →','go(4)','caption')}</div>${scatter()}<div class="row tiny"><span>${mode?'等大圓點':'圓面積代表成交額'}</span><span>${period} 日漲跌幅（%） →</span></div>${watchControls()}<div class="readout row"><div><small>${p.code}　${p.sector}</small><b>${p.name}</b></div><div><small>均價</small><b>${cell(p,'p')}</b></div><div><small>${period} 日漲跌</small><b>${cell(p,period)}</b></div><div class="d"><small>量比</small><b>${F(p.volRatio)} 倍</b></div>${btn('個股研究 →','openStock('+active+')','solid')}</div></div></section>
 <aside><div class="homeaside"><div class="row"><h2>熱門個股</h2>${btn('選股模型 →','go(5)','caption')}</div>${tabs(['成交額','量比','日漲幅'],homeTab,'homeSwitch')}<div class="data head"><span>代號／名稱</span><span>均價</span><span>日漲跌</span><span>${homeTab==1?'量比':'成交額'}</span></div>${a.slice(0,5).map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+cell(s,'p')+'</span><span>'+cell(s,1)+'</span><span>'+(homeTab==1?F(s.volRatio)+'×':cash(s))+'</span>','openStock('+s.code+')','data '+(active==s.code?'pick':''))).join('')}<small class="tiny">以成交額前 40 名為範圍</small></div><div class="homeaside space"><div class="row"><h2>IPO 日程 <small>申購 ${stateOf(saleYear)}</small></h2>${btn('行事曆 →','toDay(now)','caption')}</div>${next.slice(0,3).map(eventRow).join('')}</div></aside></div><div class="panel space"><div class="row"><h2>掛牌進度</h2>${btn('董事會重訊 '+boardNews.length+' 則','channel=4;query=boardFilter=\'\';go(2)','caption')}${btn('追蹤全部 →','resetWindow();channel=0;query=stage=transition=route=board=\'\';go(2)','caption')}</div>${changes.length?'<div class="resolution">'+btn('近 30 天有 '+changes.length+' 筆掛牌日期異動 →','resetWindow();channel=0;go(2)','caption')+'</div>':''}<div class="finbox">${['興櫃','上櫃','上市'].map((m,i)=>{let a=cases.filter(x=>!x.closed&&x.market==m&&x.status!=='提前觀察');return '<article><div class="row"><h3>準'+m+'</h3>'+btn(a.length+' 件 →','resetWindow();channel='+(i+1)+';query=transition=stage=route=board=\'\';go(2)','caption')+'</div><p class="note">'+(i==0?'只計正式公告，另列提前觀察':i==1?'送件、審議及契約進度':'一般板、創新板及轉上市')+'</p></article>'}).join('')}</div></div>`}
 function go(i){$('dialog').close();if(i==1&&tab!=1){oldTab=tab;oldScroll=scrollY}if(tab!=i)stockQ='';tab=i;draw();window.scrollTo(0,0)}
-function draw(){if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=navs.map((n,i)=>btn(n,'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab>=5)drawTable();markLists();if(tab===1)bindPicker()}
+function draw(){if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=navs.map((n,i)=>btn(n,'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab>=5)drawTable();markLists();if(tab===1){bindPicker();loadLong(by(active))}}
 document.querySelectorAll('header .brand,#syncbar button,#auto,#sources button').forEach(el=>el.disabled=false)
 let last=M();window.onresize=()=>{if(last!=M()){last=M();draw()}};draw()
 
