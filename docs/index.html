@@ -79,7 +79,80 @@ header small,#syncbar,#syncbar button,#syncbar label,header #stamp{font-family:v
 .threeYear tr>:last-child{padding-right:7px}
 @media(max-width:1100px){.qheader .qtabs button{padding:8px 7px}}
 @media(max-width:760px){.qheader .tabs.qtabs{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.qheader .qtabs button{padding:8px 0;font-size:13px}.threeYear th,.threeYear td{font-size:13px;padding:11px 2px}.trendRow button{width:43px;height:38px}}
-</style></head><body><header><div><button class="brand" disabled onclick="go(0)"><span class="logo"><i></i><i></i><i></i></span>ESB RADAR</button><nav></nav><small id="stamp"></small></div></header><div id="syncbar"><div><button disabled id="update" onclick="sync()">↻ 更新資料</button><label><input type="checkbox" disabled id="auto" title="開啟時及每 30 分鐘檢查">自動檢查</label><span id="published"></span><span id="syncState" role="status"></span><button disabled onclick="jump('sources')">更新說明 ↓</button></div></div><main><p class="loading" role="status">載入興櫃行情與公司資料中…</p></main><dialog></dialog><footer id="sources" class="detailSection"><b>ESB RADAR　／　興櫃與 IPO 研究</b>　台北時間　｜　週一至週五 16:30 排程查核，實際發布時間依來源與排程而定。<br>「更新資料」讀取已發布的行情與研究資料。勾選自動檢查後，網頁在前景時每 30 分鐘查詢一次。<br><b>各來源最近成功查核日</b><div id="researchDates"></div>公司基本資料整批更新，主要業務逐檔輪查。歷史財報按公司及期間合併，未申報或未取得新一期時保留原紀錄。實際期間以個股頁為準。<br>董事會決議取自公開資訊觀測站，未正式申請者另列。公告可能有遺漏或變更，掛牌異動提示自啟用起保存 30 天。日期以官方最新公告為準。交易日依證交所行事曆計算，臨時休市可能影響結果。提前觀察的媒體規劃未自動更新。<br>資料取自櫃買中心、證交所、公司公告、Goodinfo、Stock Analysis 與券商資料。數值依來源顯示精度整理，無可核對金額或不適用的比率留空。非即時報價。<br><button class="caption" disabled onclick="restore()">清除本機行情快取並關閉自動檢查</button></footer><script>
+
+header nav{gap:clamp(12px,1.3vw,23px)}
+@media(max-width:1110px){header nav{width:100%;order:3;gap:10px}header>div{flex-wrap:wrap}header nav button{height:40px}}
+@media(max-width:650px){header nav{gap:0 3px;display:grid;grid-template-columns:repeat(4,1fr)}header nav button{height:34px}}
+.ir,.irProfile,.irPreview{font-family:var(--ui);line-height:1.55;font-variant-numeric:tabular-nums}
+.irSource{color:var(--mut);font-size:14px;margin:-6px 0 18px}
+.irPreview,.irFlow,.irKeys{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.irPreview,#irPreview{padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.irPreview span{color:var(--mut);font-size:13px}
+.irPreview b,.irName:hover,.irTable th button:hover{color:#936324}
+.irPreview .irName{border-left:1px solid #d7cfbc;padding-left:15px}
+.irControls{border-top:2px solid #17364f;padding:17px 0 14px}
+.irControls .irFlow{margin-top:14px}
+.irControls input{width:min(300px,100%);flex:auto;max-width:420px}
+.irControls label,.irNote,.irMethod,.irProfile details,.irProof{font-size:14px;color:#546573}
+.irControls select,.irControls input{font-size:14px;padding:8px 12px;background:#fffef9;border:1px solid #c9c6b7;color:#142f46}
+.irControls select{margin-left:9px}
+.irCards{display:grid;grid-template-columns:repeat(4,1fr);border-top:3px solid #b39455;background:#102c45;color:white;margin:6px 0 25px}
+.irCards .irCard{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:17px 21px;gap:6px;color:white;border-right:1px solid #395367;min-width:0}
+.irCard small{color:#edcd8e;font-size:13px;letter-spacing:.08em}
+.irCard strong{font:700 clamp(18px,1.6vw,24px)/1.4 var(--serif);white-space:normal}
+.irCards button.irCard:hover{background:#1d405c;text-decoration:none}
+.irCard span{font-size:13px;color:#dae4e8}
+.irCard .up{color:#ffb1a0}.irCard .down{color:#81decc}
+.irSwitch{border-bottom:2px solid #17364f;padding-bottom:14px}
+.irScroll{overflow-x:auto;width:100%;max-width:100%}
+.ir .irTable{width:100%;min-width:max-content;text-align:right;table-layout:auto}
+.ir .irTable td,.ir .irTable th{padding:13px 12px;background:transparent;color:#17354b;font-size:15px;white-space:nowrap;text-align:right;border-bottom:1px solid #deddd3}
+.ir .irTable th{background:#f0eee4;font-size:14px;color:#536473}
+.irTable th button{font-size:inherit;color:inherit;font-weight:600}
+.ir .irTable tr>*:first-child{position:sticky;left:0;text-align:left;z-index:1;background:#fbfaf5}
+.ir .irTable thead tr>*:first-child{background:#f0eee4}
+.ir .irTable tr:hover td{background:#f3f0e6}
+.ir .irTable .ticker{font-size:15px;margin-right:6px}
+.ir .irTable small{font-size:12px;margin-left:6px;color:#62727e}
+.irName{font:600 15px var(--ui);color:#173b58;white-space:normal}
+.ir .irTable .irFlag{display:block;font-size:11px;color:#966222;margin:3px 0 0}
+.irTrend,.irTag{font:500 13px/1.5 var(--ui);display:inline-block;padding:3px 9px;background:#e9ebec;color:#566273}
+.irTrend.hot{background:#f5ded7;color:#a6382c}.irTrend.cold{background:#ddefe9;color:#08705d}
+.irScore{display:inline-block;min-width:46px;text-align:left;position:relative;padding:0 0 4px;border-bottom:3px solid #ddd8ca;color:#132f46}
+.irScore:after{content:'';position:absolute;bottom:-3px;left:0;width:var(--v);height:3px;background:#af853c}
+.irHeat{display:block;padding:11px 9px;text-align:right}
+.ir .irHeatTable td:not(:first-child){padding:3px}
+.irKeys{margin:10px 0 16px}.irPlot{width:100%;display:block}.irPlot g{cursor:pointer}.irPlot g:hover path,.irPlot g:focus path{stroke-width:3;opacity:1}
+.irPlot g:hover circle,.irPlot g:focus circle{stroke-width:3}
+.irMore,.irMethod{margin:14px 0 20px;border-top:1px solid #cfcab9;padding-top:14px}
+.irMore summary,.irMethod summary,.irProfile summary{cursor:pointer;color:#865b1d;font-size:14px;font-weight:600}
+.irProof,.irProfile{border-bottom:1px solid var(--line);padding:12px 0}
+.irProfile{margin:-6px 0 18px}
+.irProfile .irFlow{margin:0 0 10px;gap:7px 10px}
+.irTagA{background:#835b23;color:#fffdf6}.irTagB{background:#f3e7ca;color:#785018}
+.irTag b{font-size:11px;margin-left:5px}.irTag:hover{outline:1px solid #ad8852}
+.irBasis{display:block;line-height:1.65;margin:9px 0;white-space:normal;max-width:880px}
+.irDrill{background:#fffef9;border-top:3px solid #b39455;padding:20px;margin:7px 0 24px;scroll-margin-top:135px}
+.irDrill h2{margin:8px 0 12px}
+.irStats{display:grid;grid-template-columns:repeat(5,1fr);background:#eef1f3;margin:14px 0}
+.irStats div{padding:13px 18px}.irStats strong{display:block;font-size:21px}
+.irNone{padding:27px 0;color:var(--mut)}
+@media(max-width:760px){
+.irCards{grid-template-columns:repeat(2,1fr);margin-bottom:15px}
+.irCards .irCard{padding:12px;gap:4px;border-bottom:1px solid #385065}
+.irCard span,.irCard small{font-size:12px}.irCard strong{font-size:17px}
+.irSource,.irNote{font-size:13px}.irControls input{width:100%;max-width:none}
+.ir .irTabs{display:grid;width:100%;grid-auto-columns:1fr;grid-auto-flow:column}
+.ir .irTabs button{font-size:13px;padding:8px 0;white-space:normal;line-height:1.35}
+.irControls .irFlow{gap:8px}.irControls select{margin-left:5px;font-size:13px;padding:7px 4px}
+.irDrill{padding:12px 6px;scroll-margin-top:158px}.irStats{grid-template-columns:repeat(3,1fr)}
+.irStats div{padding:9px}.irStats strong{font-size:18px}.irStats small{font-size:12px}
+.ir .irTable td,.ir .irTable th{padding:11px 7px;font-size:13px}
+.ir .irTable tr>*:first-child{box-shadow:2px 0 3px #15334408}
+.ir .irTable .irName,.ir .irTable .ticker{font-size:14px;max-width:115px;white-space:normal}
+.irPreview{gap:7px}.irPreview .irName{font-size:13px;padding-left:6px}.irPreview .irName:last-child,.irPreview span{display:none}
+}
+.irTrack{margin:16px 0}.irTrack select{font-size:14px;padding:8px;border:1px solid #cdc7b7;background:#fffef9;color:#16354b}.irTable .irName{font-size:15px}.ir .irSource{line-height:1.7}.ir .irNote{margin:13px 0}.ir .irTabs button{min-height:38px}.irDrill .irMore[open]{margin-bottom:18px}.irTagA:hover{color:#fff!important}.ir .irProof a{overflow-wrap:anywhere}.irPreview .irName{font-size:14px}.irCard strong{overflow-wrap:anywhere}@media(max-width:650px){.ir .irTabs button{font-size:12px;padding:8px 1px}.irSwitch .irTabs{grid-template-columns:1fr 1fr .88fr .88fr 1.32fr}.irPreview .irName{font-size:12px}.irSource{font-size:12px}.ir .irCards .irCard span{font-size:11px}}</style></head><body><header><div><button class="brand" disabled onclick="go(0)"><span class="logo"><i></i><i></i><i></i></span>ESB RADAR</button><nav></nav><small id="stamp"></small></div></header><div id="syncbar"><div><button disabled id="update" onclick="sync()">↻ 更新資料</button><label><input type="checkbox" disabled id="auto" title="開啟時及每 30 分鐘檢查">自動檢查</label><span id="published"></span><span id="syncState" role="status"></span><button disabled onclick="jump('sources')">更新說明 ↓</button></div></div><main><p class="loading" role="status">載入興櫃行情與公司資料中…</p></main><dialog></dialog><footer id="sources" class="detailSection"><b>ESB RADAR　／　興櫃與 IPO 研究</b>　台北時間　｜　週一至週五 16:30 排程查核，實際發布時間依來源與排程而定。<br>「更新資料」讀取已發布的行情與研究資料。勾選自動檢查後，網頁在前景時每 30 分鐘查詢一次。<br><b>各來源最近成功查核日</b><div id="researchDates"></div>公司基本資料整批更新，主要業務逐檔輪查。歷史財報按公司及期間合併，未申報或未取得新一期時保留原紀錄。實際期間以個股頁為準。<br>董事會決議取自公開資訊觀測站，未正式申請者另列。公告可能有遺漏或變更，掛牌異動提示自啟用起保存 30 天。日期以官方最新公告為準。交易日依證交所行事曆計算，臨時休市可能影響結果。提前觀察的媒體規劃未自動更新。<br>資料取自櫃買中心、證交所、公司公告、Goodinfo、Stock Analysis 與券商資料。數值依來源顯示精度整理，無可核對金額或不適用的比率留空。非即時報價。<br><button class="caption" disabled onclick="restore()">清除本機行情快取並關閉自動檢查</button></footer><script>
 const sourceURL=['./data.json','https://raw.githubusercontent.com/ck950643-dc/esb-radar/main/docs/data.json'],key='esb.ce.market.20261216',getSaved=k=>{try{return localStorage.getItem(k)}catch{return null}},persist=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}},validDate=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))
 function valid(d){return d&&validDate(d.meta?.tradeDate)&&d.meta.tradeDate>='2026-12-16'&&Array.isArray(d.stocks)&&d.stocks.length>300&&d.stocks.filter(s=>s.turnoverWan>0).length>40&&new Set(d.stocks.map(s=>s.code)).size===d.stocks.length&&d.stocks.every(s=>/^\d{4,6}$/.test(s.code)&&s.name&&s.history?.length>0&&s.history.at(-1).d===d.meta.tradeDate&&s.history.every(x=>validDate(x.d)&&(x.p==null||Number.isFinite(x.p))&&Number.isFinite(x.v))&&Number.isFinite(s.turnoverWan)&&Array.isArray(s.catalysts)&&Array.isArray(s.dnaTags))&&['applying','approved','reviewing','closed'].every(n=>Array.isArray(d.ipoPipeline?.[n]))&&d.meta.baseDates&&Object.values(d.ipoPipeline).every(g=>Array.isArray(g)&&g.every(row=>/^\d{4,6}$/.test(row.code)&&typeof row.name==="string"&&typeof row.note==="string"))&& !/[<>]/.test(JSON.stringify(d))}
 
@@ -105,7 +178,7 @@ async function startRadar(){
  if(!allData)throw Error('Quotes unavailable')
  if(liveRead)persist(key,JSON.stringify(allData))
  const app=document.createElement('script')
- app.src='./radar-v5.js?v=8.0'
+ app.src='./radar-v5.js?v=9.0'
  app.onerror=bootError
  document.body.appendChild(app)
 }
