@@ -30,12 +30,15 @@ jobs:
       - name: Fetch TPEx data
         if: github.event_name != 'push'
         run: python3 scripts/fetch_esb.py
+      - name: Refresh industry data and comparison prices
+        if: github.event_name != 'push'
+        run: python3 scripts/industry.py
       - name: Save daily history
         if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/history.json docs/data.json docs/series/
+          git add docs/industry.json data/history.json docs/data.json docs/series/
           if ! git diff --cached --quiet; then
             git commit -m "Update ESB data $(date -u +%F)"
             git push origin HEAD:main

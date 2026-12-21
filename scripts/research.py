@@ -293,6 +293,21 @@ def scan(out,today,days,clock):
         time.sleep(.4)
     require(success and rows)
     require(any(len(x)>5 and iso(x[0]) and isinstance(x[5],dict) and x[5].get('apiName') for x in rows))
+    # Surface issuer announcements as leads. A headline alone never assigns a theme.
+    signals=out.setdefault('topicSignals',{})
+    cutoff=(today-timedelta(days=30)).isoformat()
+    for code in list(signals):
+        if signals[code][0]<cutoff:
+            del signals[code]
+    for x in rows:
+        if len(x)<5 or not symbol(x[2]) or not iso(x[0]):
+            continue
+        code=symbol(x[2])
+        subject=clean(x[4])[:200]
+        if (code in out.get('profiles',{}) and iso(x[0])>=cutoff
+            and iso(x[0])>=signals.get(code,[''])[0]
+            and re.search('新產品|量產|送樣|驗證|認證|獲准|策略合作|技術合作|授權合約|臨床試驗|藥證|擴產|新廠|重大訂單|CPO|矽光子|液冷|機器人|無人機',subject,re.I)):
+            signals[code]=[iso(x[0]),subject]
     hits=out.setdefault('decisions',{})
     checked=out.setdefault('checked',{})
     backlog=out.setdefault('pending',{})
