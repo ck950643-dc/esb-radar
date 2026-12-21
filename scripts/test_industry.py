@@ -10,13 +10,15 @@ def test_snapshot():
     data = industry.read_json(industry.DOCS/'data.json')
     cat = industry.read_json(industry.CATALOG)
     assert stored['date']==data['meta']['tradeDate']==stored['dates'][-1]
-    assert len(stored['dates'])==81 and len(stored['quotes'])==61
+    assert len(stored['dates'])==121 and len(stored['quotes'])==61
+    assert stored['dates']==sorted(set(stored['dates']))
+    assert stored['dates'][-121:]==industry.read_json(industry.DOCS/'series'/'0.json')['dates'][-121:]
     assert set(stored['rows'])==set(stored['points'])=={v['code'] for v in data['stocks']}
     assert len(cat['peers'])==len(set(cat['peers']))
     for c,r in stored['rows'].items():
         assert len(r['path'])==3 or r.get('auto')
         assert set(r['tags'].values())<={'A','B','C'}
-        assert len(stored['points'][c])==81
+        assert len(stored['points'][c])==121
     assert industry.infer('主要生產探針卡',cat['rows'])==cat['rows']['7815']['path']
     assert industry.infer('一般製造業',cat['rows'])==[]
     for day,items in stored['quotes'].items():

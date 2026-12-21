@@ -37,6 +37,8 @@ def fetch_day(market, day):
         raise ValueError('incomplete market')
     return result
 
+# 60 sessions of rotation plus the 60-session return at the start, inclusive.
+HISTORY_SIZE = 121
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
 CATALOG = ROOT / 'scripts' / 'industry_catalog.json'
@@ -66,8 +68,8 @@ def build(cache=None,offline=False):
     archive = read_json(DOCS / 'research-v5.json')
     asof = feed['meta']['tradeDate']
     prior = read_json(OUTPUT) if OUTPUT.exists() else {}
-    dates = read_json(DOCS / 'series' / '0.json')['dates'][-81:]
-    if dates[-1] != asof or len(dates)<81 or prior.get('date','') > asof:
+    dates = read_json(DOCS / 'series' / '0.json')['dates'][-HISTORY_SIZE:]
+    if dates[-1] != asof or len(dates)<HISTORY_SIZE or prior.get('date','') > asof:
         raise ValueError('Inconsistent history date')
     rows, points, peers, alerts = {}, {}, {}, {}
     changes = prior.get('changes',[])
@@ -101,12 +103,12 @@ def build(cache=None,offline=False):
             alerts[c]=signals[c]
     for folder in range(8):
         history = read_json(DOCS / 'series' / f'{folder}.json')
-        assert history['dates'][-81:]==dates
-        offset=len(history['dates'])-81
+        assert history['dates'][-HISTORY_SIZE:]==dates
+        offset=len(history['dates'])-HISTORY_SIZE
         for c,series in history['stocks'].items():
             if c not in rows:
                 continue
-            block=[None]*81
+            block=[None]*HISTORY_SIZE
             for i,p,v,t in series:
                 if i>=offset:
                     block[i-offset]=[p,v,t]

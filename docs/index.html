@@ -152,7 +152,28 @@ header nav{gap:clamp(12px,1.3vw,23px)}
 .ir .irTable .irName,.ir .irTable .ticker{font-size:14px;max-width:115px;white-space:normal}
 .irPreview{gap:7px}.irPreview .irName{font-size:13px;padding-left:6px}.irPreview .irName:last-child,.irPreview span{display:none}
 }
-.irTrack{margin:16px 0}.irTrack select{font-size:14px;padding:8px;border:1px solid #cdc7b7;background:#fffef9;color:#16354b}.irTable .irName{font-size:15px}.ir .irSource{line-height:1.7}.ir .irNote{margin:13px 0}.ir .irTabs button{min-height:38px}.irDrill .irMore[open]{margin-bottom:18px}.irTagA:hover{color:#fff!important}.ir .irProof a{overflow-wrap:anywhere}.irPreview .irName{font-size:14px}.irCard strong{overflow-wrap:anywhere}@media(max-width:650px){.ir .irTabs button{font-size:12px;padding:8px 1px}.irSwitch .irTabs{grid-template-columns:1fr 1fr .88fr .88fr 1.32fr}.irPreview .irName{font-size:12px}.irSource{font-size:12px}.ir .irCards .irCard span{font-size:11px}}</style></head><body><header><div><button class="brand" disabled onclick="go(0)"><span class="logo"><i></i><i></i><i></i></span>ESB RADAR</button><nav></nav><small id="stamp"></small></div></header><div id="syncbar"><div><button disabled id="update" onclick="sync()">↻ 更新資料</button><label><input type="checkbox" disabled id="auto" title="開啟時及每 30 分鐘檢查">自動檢查</label><span id="published"></span><span id="syncState" role="status"></span><button disabled onclick="jump('sources')">更新說明 ↓</button></div></div><main><p class="loading" role="status">載入興櫃行情與公司資料中…</p></main><dialog></dialog><footer id="sources" class="detailSection"><b>ESB RADAR　／　興櫃與 IPO 研究</b>　台北時間　｜　週一至週五 16:30 排程查核，實際發布時間依來源與排程而定。<br>「更新資料」讀取已發布的行情與研究資料。勾選自動檢查後，網頁在前景時每 30 分鐘查詢一次。<br><b>各來源最近成功查核日</b><div id="researchDates"></div>公司基本資料整批更新，主要業務逐檔輪查。歷史財報按公司及期間合併，未申報或未取得新一期時保留原紀錄。實際期間以個股頁為準。<br>董事會決議取自公開資訊觀測站，未正式申請者另列。公告可能有遺漏或變更，掛牌異動提示自啟用起保存 30 天。日期以官方最新公告為準。交易日依證交所行事曆計算，臨時休市可能影響結果。提前觀察的媒體規劃未自動更新。<br>資料取自櫃買中心、證交所、公司公告、Goodinfo、Stock Analysis 與券商資料。數值依來源顯示精度整理，無可核對金額或不適用的比率留空。非即時報價。<br><button class="caption" disabled onclick="restore()">清除本機行情快取並關閉自動檢查</button></footer><script>
+.irTrack{margin:16px 0}.irTrack select{font-size:14px;padding:8px;border:1px solid #cdc7b7;background:#fffef9;color:#16354b}.irTable .irName{font-size:15px}.ir .irSource{line-height:1.7}.ir .irNote{margin:13px 0}.ir .irTabs button{min-height:38px}.irDrill .irMore[open]{margin-bottom:18px}.irTagA:hover{color:#fff!important}.ir .irProof a{overflow-wrap:anywhere}.irPreview .irName{font-size:14px}.irCard strong{overflow-wrap:anywhere}@media(max-width:650px){.ir .irTabs button{font-size:12px;padding:8px 1px}.irSwitch .irTabs{grid-template-columns:1fr 1fr .88fr .88fr 1.32fr}.irPreview .irName{font-size:12px}.irSource{font-size:12px}.ir .irCards .irCard span{font-size:11px}}
+.irTrack .irRange,.irReading,.irTimeline{display:flex;align-items:center;gap:12px}
+.irTrack .irRange b,.irTrack label{font-size:14px;color:#536573}
+.irTrack .irTabs button{font-size:14px;padding:8px 15px}
+.irTrack select{margin-left:5px;max-width:215px}
+.irTimeline{font-size:14px;background:#f0eee4;border-left:3px solid #b49556;padding:13px 17px;gap:16px;color:#596875;font-variant-numeric:tabular-nums}
+.irTimeline b{color:#143654;border-left:1px solid #c7c1af;padding-left:18px}
+.irTimeline input{min-width:0;width:100px;flex:1;accent-color:#183851;cursor:pointer;padding:0}
+.irReading{flex-wrap:wrap;background:#edf2f4;padding:10px 16px;gap:8px 20px;font-size:14px;border-left:3px solid #17364f}
+.irPlot g[pointer-events="none"]{cursor:default}
+@media(max-width:650px){
+.irTrack .irRange{width:100%}
+.irTrack .irRange b{white-space:nowrap}
+.irTrack .irTabs button{font-size:13px;padding:7px 2px}
+.irTrack label{width:100%;display:flex;align-items:center;justify-content:space-between}
+.irTrack select{width:60%;max-width:none}
+.irTimeline{display:grid;grid-template-columns:auto 1fr auto;font-size:12px;padding:10px;gap:6px}
+.irTimeline input{width:100%;height:28px}
+.irTimeline b{grid-column:1/-1;border:0;text-align:center;padding:0;font-size:14px}
+.irReading{padding:10px;gap:5px 10px;font-size:13px}
+}
+</style></head><body><header><div><button class="brand" disabled onclick="go(0)"><span class="logo"><i></i><i></i><i></i></span>ESB RADAR</button><nav></nav><small id="stamp"></small></div></header><div id="syncbar"><div><button disabled id="update" onclick="sync()">↻ 更新資料</button><label><input type="checkbox" disabled id="auto" title="開啟時及每 30 分鐘檢查">自動檢查</label><span id="published"></span><span id="syncState" role="status"></span><button disabled onclick="jump('sources')">更新說明 ↓</button></div></div><main><p class="loading" role="status">載入興櫃行情與公司資料中…</p></main><dialog></dialog><footer id="sources" class="detailSection"><b>ESB RADAR　／　興櫃與 IPO 研究</b>　台北時間　｜　週一至週五 16:30 排程查核，實際發布時間依來源與排程而定。<br>「更新資料」讀取已發布的行情與研究資料。勾選自動檢查後，網頁在前景時每 30 分鐘查詢一次。<br><b>各來源最近成功查核日</b><div id="researchDates"></div>公司基本資料整批更新，主要業務逐檔輪查。歷史財報按公司及期間合併，未申報或未取得新一期時保留原紀錄。實際期間以個股頁為準。<br>董事會決議取自公開資訊觀測站，未正式申請者另列。公告可能有遺漏或變更，掛牌異動提示自啟用起保存 30 天。日期以官方最新公告為準。交易日依證交所行事曆計算，臨時休市可能影響結果。提前觀察的媒體規劃未自動更新。<br>資料取自櫃買中心、證交所、公司公告、Goodinfo、Stock Analysis 與券商資料。數值依來源顯示精度整理，無可核對金額或不適用的比率留空。非即時報價。<br><button class="caption" disabled onclick="restore()">清除本機行情快取並關閉自動檢查</button></footer><script>
 const sourceURL=['./data.json','https://raw.githubusercontent.com/ck950643-dc/esb-radar/main/docs/data.json'],key='esb.ce.market.20261216',getSaved=k=>{try{return localStorage.getItem(k)}catch{return null}},persist=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}},validDate=d=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))
 function valid(d){return d&&validDate(d.meta?.tradeDate)&&d.meta.tradeDate>='2026-12-16'&&Array.isArray(d.stocks)&&d.stocks.length>300&&d.stocks.filter(s=>s.turnoverWan>0).length>40&&new Set(d.stocks.map(s=>s.code)).size===d.stocks.length&&d.stocks.every(s=>/^\d{4,6}$/.test(s.code)&&s.name&&s.history?.length>0&&s.history.at(-1).d===d.meta.tradeDate&&s.history.every(x=>validDate(x.d)&&(x.p==null||Number.isFinite(x.p))&&Number.isFinite(x.v))&&Number.isFinite(s.turnoverWan)&&Array.isArray(s.catalysts)&&Array.isArray(s.dnaTags))&&['applying','approved','reviewing','closed'].every(n=>Array.isArray(d.ipoPipeline?.[n]))&&d.meta.baseDates&&Object.values(d.ipoPipeline).every(g=>Array.isArray(g)&&g.every(row=>/^\d{4,6}$/.test(row.code)&&typeof row.name==="string"&&typeof row.note==="string"))&& !/[<>]/.test(JSON.stringify(d))}
 
@@ -178,7 +199,7 @@ async function startRadar(){
  if(!allData)throw Error('Quotes unavailable')
  if(liveRead)persist(key,JSON.stringify(allData))
  const app=document.createElement('script')
- app.src='./radar-v5.js?v=9.1'
+ app.src='./radar-v5.js?v=9.2'
  app.onerror=bootError
  document.body.appendChild(app)
 }
