@@ -178,7 +178,7 @@ async function startRadar(){
  if(!allData)throw Error('Quotes unavailable')
  if(liveRead)persist(key,JSON.stringify(allData))
  const app=document.createElement('script')
- app.src='./radar-v5.js?v=9.0'
+ app.src='./radar-v5.js?v=9.1'
  app.onerror=bootError
  document.body.appendChild(app)
 }

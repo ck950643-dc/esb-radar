@@ -377,7 +377,7 @@ return `${strip()}${industry.preview()}
 <div class="intro row"><div><div class="k">MARKET RADAR</div><h1>價量象限</h1></div><div class="tabs">${btn('成交額氣泡','mode=0;draw()',mode?'':'on')}${btn('等大圓點','mode=1;draw()',mode?'on':'')}</div></div>
 <div class="grid"><section class="panel"><div class="row"><b class="caption">量比（倍）</b><div class="tools">${[1,5,20,60].map(n=>btn(n+' 日','setP('+n+')',period==n?'on':'')).join('')}</div></div>${scatter()}<div class="row note"><span>${mode?'等大圓點顯示個股位置':'圓面積代表當日成交額'}</span><b>${period} 日漲跌幅（%） →</b></div>${watchControls()}<div class="readout row"><div><small>${p.code}　${p.sector}</small><b>${p.name}</b></div><div><small>${period} 日漲跌</small><b>${pct(get(p,period))}</b></div><div><small>量比</small><b>${F(p.volRatio)} 倍</b></div><div class="d"><small>成交額</small><b>${F(p.turnoverWan/10000)} 億</b></div>${btn('個股研究 →','go(1)','solid')}</div><p class="note">圖中納入成交額前 40 檔及自選股。藍圈星號為自選，金圈為目前選取。未成交或缺少基期時不畫點。點選圓點查看摘要，再點一次進入個股研究。量比以當日成交量除以前 20 個交易日的有量日均量，虛線為 1 倍。</p></section>
 <aside class="panel"><div class="row"><h2>成交額前 40 名</h2><input type="search" aria-label="搜尋前 40 名" placeholder="股名或代號" oninput="filter=this.value;refreshRanking()" id="query"></div><div class="data head"><span>股票</span>${btn(period+' 日漲跌','sort=1;refreshRanking()')}${btn('量比','sort=2;refreshRanking()')}${btn('額（億）','sort=0;refreshRanking()')}</div><div class="list" id="rank"></div><p class="note">點欄名排序，點公司查看個股。缺少區間基期的股票保留在清單中，圖上僅顯示有報酬的個股。</p></aside></div>`}
-function refreshRanking(){let a=stocks.filter(s=>(s.name+s.code).toLowerCase().includes(filter.trim().toLowerCase())).sort((a,b)=>sort==1?(get(b,period)??-999)-(get(a,period)??-999):sort==2?b.volRatio-a.volRatio:b.turnoverWan-a.turnoverWan);$('#rank').innerHTML=a.map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+pct(get(s,period))+'</span><span>'+F(s.volRatio)+'×</span><span>'+F(s.turnoverWan/10000)+'</span>','active='+s.code+';go(1)','data '+(s.code==active?'pick':''))).join('')||'<p>前 40 名查無相符個股。</p>';markLists()}
+function refreshRanking(){let a=stocks.filter(s=>(s.name+s.code).toLowerCase().includes(filter.trim().toLowerCase())).sort((a,b)=>sort==1?(get(b,period)??-999)-(get(a,period)??-999):sort==2?b.volRatio-a.volRatio:b.turnoverWan-a.turnoverWan);$('#rank').innerHTML=a.map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+pct(get(s,period))+'</span><span>'+F(s.volRatio)+'×</span><span>'+F(s.turnoverWan/10000)+'</span>','openStock('+s.code+')','data '+(s.code==active?'pick':''))).join('')||'<p>前 40 名查無相符個股。</p>';markLists()}
 
 function historyChart(s){
   const h=s.history, mobile=M(), key=s.code+'|'+h[0].d+'|'+h.at(-1).d
@@ -481,15 +481,18 @@ return q+'<path d="'+path+'" fill="none" stroke="#143654" stroke-width="'+(h.len
 const stat=(a,b)=>'<div class="row stat"><span>'+a+'</span><b>'+b+'</b></div>',mops='https://mops.twse.com.tw/',qsite='https://www.qbitsemi.com/zh-tw/investor/page/1',report='https://m.esunsec.com.tw/news/instant-detail.aspx?id=%7B3316EA33-C92C-420B-B1FF-DDB86C338792%7D'
 
 const cut=feed.date||currentMarket,now=new Date(Date.now()+28800000).toISOString().slice(0,10),allS=allData.stocks.sort((a,b)=>b.turnoverWan-a.turnoverWan),stocks=allS.slice(0,40),ipo=allData.ipoPipeline,docs='https://mops.twse.com.tw/mops/#/web/t57sb01_q1',src=['https://www.twse.com.tw/rwd/zh/company/applylisting?response=html','https://www.tpex.org.tw/zh-tw/mainboard/applying/status/company.html','https://mis.tpex.org.tw/ib150news.aspx','https://www.twse.com.tw/announcement/publicForm?response=html&yy='+now.slice(0,4),'https://www.twse.com.tw/announcement/auction?response=html&yy='+now.slice(0,4),'https://money.udn.com/money/story/11074/9897052','https://money.udn.com/money/story/11074/9815022'],events=[],cases=[],navs=['市場總覽','個股研究','掛牌追蹤','IPO 行事曆','價量象限','選股模型','自選股','產業動能'],scoreW=[30,25,25,20]
-let watch=['3595','3644'],stockQ='',sector='',limit=300,tag='',order='score',reverse=false,channel=0,board='',route='',stage='',query='',calendar=now.slice(0,7),selected=now,kind='',calmarket='',view=0,oldTab=0,oldScroll=0,curWatch='',finType=0,homeTab=0,miniKey='7913'
+let watch=['3595','3644'],stockQ='',sector='',limit=300,tag='',order='score',reverse=false,channel=0,board='',route='',stage='',query='',calendar=now.slice(0,7),selected=now,kind='',calmarket='',view=0,curWatch='',finType=0,homeTab=0,miniKey='7913'
 try{let saved=JSON.parse(localStorage.getItem('esb_radar_live_watchlist'));if(Array.isArray(saved))watch=saved.map(String).filter(c=>allS.some(s=>s.code===c))}catch{}
 const safe=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),D=(s)=>s?s.slice(5).replace('-','/'):'—',stamp=s=>s?.replaceAll('-','/')||'—',cash=s=>s.turnoverWan>=10000?F(s.turnoverWan/10000)+' 億':F(s.turnoverWan,0)+' 萬',cell=(s,k)=>s.history.at(-1).p==null?'—':k==='p'?F(s.price):pct(get(s,k)),title=(en,zh,r='')=>'<div class="intro row wrap"><div><div class="k">'+en+'</div><h1>'+zh+'</h1></div>'+r+'</div>',pick=(label,a,v,fn)=>'<select aria-label="'+label+'" onchange="'+fn+'"><option value="">'+label+'</option>'+a.map(x=>'<option '+(x==v?'selected':'')+'>'+safe(x)+'</option>').join('')+'</select>',tabs=(a,i,f)=>'<div class="tabs">'+a.map((t,j)=>btn(t,f+'('+j+')',i==j?'on':'')).join('')+'</div>',star=c=>btn(watch.includes(String(c))?'★':'☆','toggle('+c+')','watch'),caseOf=c=>cases.find(v=>v.c==c&&!v.closed),ticker=c=>btn(safe(by(c).name),'openStock('+c+')','ticker')+'<small>'+c+'</small>'
 function toggle(c){c=String(c);watch=watch.includes(c)?watch.filter(x=>x!=c):[...watch,c];try{localStorage.setItem('esb_radar_live_watchlist',JSON.stringify(watch))}catch{}let y=scrollY;draw();scrollTo(0,y)}
 function picker(){return '<div class="picker"><input id="global" aria-label="搜尋全部興櫃股" type="search" placeholder="搜尋興櫃股名或代號" oninput="suggest(this.value)" onkeydown="if(event.key===\'Enter\')document.querySelector(\'.lookup button\')?.click()"><div class="lookup"></div></div>'}
 function suggest(q){let a=allS.filter(s=>(s.code+s.name).toLowerCase().includes(q.trim().toLowerCase())).slice(0,12);$('.lookup').innerHTML=!q?'':a.length?a.map(s=>btn(s.code+'　'+safe(s.name),'openStock('+s.code+')')).join(''):'<div class="tip">找不到相符的興櫃個股</div>'}
 document.addEventListener('click',e=>{if($('.lookup')&&!e.target.closest('.picker'))$('.lookup').innerHTML=''})
-function openStock(c){if(!by(c))return;if(active!=c){quoteState=null;dayFocus.key=''}if(tab!==1){oldTab=tab;oldScroll=scrollY}active=+c;finType=0;go(1)}
-function back(){go(oldTab);scrollTo(0,oldScroll)}
+function openStock(c){
+ if(!by(c))return
+ go(1,()=>{if(active!=c){quoteState=null;dayFocus.key=''}active=+c;finType=0},active!=c)
+}
+function back(){siteHistory.back()}
 for(const s of allS)if(!s.history.at(-1).p)s.chg1d=null
 function eventFor(v,date,type,srcIndex){if(date&&!events.some(e=>e.date===date&&e.c===v.c&&e.type===type))events.push({...v,date,type,origin:srcIndex})}
 function addCase(c,n,market,status,dt,b,way,broker,origin,price='',note='',closed=false){let v={c,n,market,status,dt,b,way,broker,origin,price,note,closed};cases.push(v);return v}
@@ -646,8 +649,9 @@ for(const x of boardNews){const v=official(x);if(v&&!v.decision)v.decision=x}
 
 events.sort((a,b)=>a.date.localeCompare(b.date)||a.type.localeCompare(b.type));cases.sort((a,b)=>a.closed-b.closed||((a.dt||'z').localeCompare(b.dt||'z')))
 function eventRow(e){return '<button class="event" onclick="inspect('+cases.findIndex(v=>v.c==e.c&&v.market===e.market&&v.status===e.status)+')"><time>'+D(e.date)+'</time><div><b>' +safe(e.n)+'</b>　'+e.c+'<small>'+e.market+(/掛牌|登錄/.test(e.type)&&e.tier?' · '+e.tier+' '+gradeTitles[e.tier]:'')+(e.price?'　承銷價 '+e.price+' 元':'')+'</small></div><span class="pill '+(/掛牌|登錄/.test(e.type)?'gold':'')+'">'+e.type+'</span></button>'}
-function inspect(i){let v=cases[i],d=$('dialog');d.innerHTML='<div class="row"><div class="k">LISTING FILE　／　'+v.market+'</div>'+btn('關閉 ×','this.closest(\'dialog\').close()','quiet')+'</div><h2>'+safe(v.n)+'　'+v.c+'</h2>'+pathDescription(v)+dateDetail(v)+(v.decision?'<div class="note">公司董事會決議　'+stamp(v.decision.date)+'　'+link('查閱重訊',noticeURL(v.decision))+'</div>':'')+'<p class="note">'+[v.b,v.way,v.status].filter(Boolean).join('　／　')+'</p>'+[ ['券商',v.broker],...(v.market==='上櫃'?['送件','審議紀錄','核准','同意契約']:['送件','審議紀錄','交易所董事會通過','契約報備']).map((a,j)=>[a,v.dates?.[j]]),['競拍底價',v.floor?v.floor+' 元':''],['競拍期間',v.bid?.slice(0,2).join(' ～ ')],['開標',v.bid?.[2]],['申購期間',v.offer?.slice(0,2).join(' ～ ')],['抽籤',v.offer?.[2]],[v.tier==='B'?'預定交易日':'交易日',v.dt],['承銷價',v.price?v.price+' 元':'']].filter(x=>x[1]).map(([k,z])=>stat(k,safe(z))).join('')+(v.note?'<p class="note">'+safe(v.note)+'</p>':'')+'<div class="links">'+link(v.origin>4?'公開報導':'市場資料',src[v.origin])+(v.offer&&!v.record?.sources?.sale?sourceLink(v,'sale'):'')+(v.bid&&!v.record?.sources?.auction?sourceLink(v,'auction'):'')+'</div><div class="space toolrow">'+(by(v.c)?btn('個股研究 →','openStock('+v.c+')','solid'):'')+(v.dt?btn('看行事曆','toDay(\''+v.dt+'\')','quiet'):'')+'</div>';d.showModal()}
-function toDay(d){selected=d;calendar=d.slice(0,7);view=0;kind=calmarket='';go(3)}
+function inspect(i){siteHistory.open(i)}
+function showCase(i){let v=cases[i],d=$('dialog');d.innerHTML='<div class="row"><div class="k">LISTING FILE　／　'+v.market+'</div>'+btn('關閉 ×','back()','quiet')+'</div><h2>'+safe(v.n)+'　'+v.c+'</h2>'+pathDescription(v)+dateDetail(v)+(v.decision?'<div class="note">公司董事會決議　'+stamp(v.decision.date)+'　'+link('查閱重訊',noticeURL(v.decision))+'</div>':'')+'<p class="note">'+[v.b,v.way,v.status].filter(Boolean).join('　／　')+'</p>'+[ ['券商',v.broker],...(v.market==='上櫃'?['送件','審議紀錄','核准','同意契約']:['送件','審議紀錄','交易所董事會通過','契約報備']).map((a,j)=>[a,v.dates?.[j]]),['競拍底價',v.floor?v.floor+' 元':''],['競拍期間',v.bid?.slice(0,2).join(' ～ ')],['開標',v.bid?.[2]],['申購期間',v.offer?.slice(0,2).join(' ～ ')],['抽籤',v.offer?.[2]],[v.tier==='B'?'預定交易日':'交易日',v.dt],['承銷價',v.price?v.price+' 元':'']].filter(x=>x[1]).map(([k,z])=>stat(k,safe(z))).join('')+(v.note?'<p class="note">'+safe(v.note)+'</p>':'')+'<div class="links">'+link(v.origin>4?'公開報導':'市場資料',src[v.origin])+(v.offer&&!v.record?.sources?.sale?sourceLink(v,'sale'):'')+(v.bid&&!v.record?.sources?.auction?sourceLink(v,'auction'):'')+'</div><div class="space toolrow">'+(by(v.c)?btn('個股研究 →','openStock('+v.c+')','solid'):'')+(v.dt?btn('看行事曆','toDay(\''+v.dt+'\')','quiet'):'')+'</div>';d.showModal()}
+function toDay(d){go(3,()=>{selected=d;calendar=d.slice(0,7);view=0;kind=calmarket=''},true)}
 
 function periodLabel(x){if(x=='—')return '尚無財報';return x.includes('Q')?'20'+x.slice(0,2)+({1:' 首季',2:' 上半年',3:' 前三季'})[x.at(-1)]:x+' 全年'}
 function barChart(a,idx,unit='',month=false){let data=a.map(x=>x[idx]),vals=data.filter(Number.isFinite),w=month?(M()?Math.max(385,a.length*52):710):Math.max(408,a.length*57),h=month?235:205,base=170,span=w/(a.length||1),bw=Math.min(47,span*.5),high=Math.max(0,...vals),low=Math.min(0,...vals),zero=28+high/(high-low||1)*121,y=n=>zero-n/(high-low||1)*121,q=svg(w,h)
@@ -730,7 +734,7 @@ function listingRows(data){
  return '<div class="tablebox sticky scroll listingTable"><table><thead><tr>'+headings.map((h,i)=>'<th '+(!i?'class="l"':'')+'>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'
 }
 
-function trackTab(i){resetWindow();boardFilter=transition='';channel=i;stage=route=board=query='';draw()}
+function trackTab(i){siteHistory.visit(channel!==i,()=>{resetWindow();boardFilter=transition='';channel=i;stage=route=board=query='';draw()})}
 function tracking(){const top=title('LISTING WATCH','掛牌追蹤',tabs(['全部','準興櫃','準上櫃','準上市','董事會重訊'],channel,'trackTab'))
 if(channel===4)return top+boardPanel()
 return top+`<div class="tip">上市申請 ${stateOf('apps')}　／　上櫃申請 ${stateOf('otcHistory'+cut.slice(0,4))}　／　興櫃公告 ${stateOf('esb')}。審議日期不代表審議通過。${btn('董事會決議 '+boardNews.length+' 則 →','trackTab(4)','caption')}</div>${dateTools()}${movePanel()}<div class="filters"><input type="search" aria-label="搜尋掛牌案件" value="${safe(query)}" oninput="query=this.value;drawCases()" placeholder="公司名稱或代號">${pathPick()}${pick('追蹤中',['全部含歷史','正式公告','提前觀察','已送件','有審議紀錄','董事會通過','契約報備','同意契約','已定掛牌日','預計掛牌','預定日已過','已掛牌','已撤件'],stage,'stage=this.value;drawCases()')}${[0,3].includes(channel)?pick('所有板別',['一般板','創新板'],board,'board=this.value;drawCases()')+pick('所有上市方式',['本國初上市','上櫃轉上市','KY 第一上市'],route,"route=this.value;if(route==='上櫃轉上市'&&!stage){stage='全部含歷史';draw()}else drawCases()"):''}${btn('清除篩選','trackTab('+channel+')','quiet')}<small id="count"></small></div><div id="cases"></div><div class="mobileHelp">點公司名稱或日期，可查看時間表與原始公告。</div>
@@ -740,7 +744,7 @@ $('#cases').innerHTML=data.length?listingRows(data):'<p class="tip">沒有符合
 const calData=()=>events.filter(e=>e.date.startsWith(calendar)&&(!kind||e.type.includes(kind))&&(!calmarket||e.market===calmarket)),months=Array.from({length:37},(_,i)=>new Date(Date.UTC(+now.slice(0,4),+now.slice(5,7)-25+i,1)).toISOString().slice(0,7))
 function shift(n){calendar=months[Math.min(months.length-1,Math.max(0,months.indexOf(calendar)+n))];calReset()}
 function calReset(){selected=calData()[0]?.date||calendar+'-01';draw()}
-function calView(i){view=i;draw()}
+function calView(i){siteHistory.visit(view!==i,()=>{view=i;draw()})}
 function selectDay(d){selected=d;draw();if(innerWidth<=970)jump('day')}
 function cal(){let ev=calData(),dates=[...new Set(ev.map(e=>e.date))],L=+calendar.slice(5),yr=+calendar.slice(0,4),tot=new Date(yr,L,0).getDate(),j=(new Date(yr,L-1,1).getDay()+6)%7
 let slots=Array.from({length:Math.ceil((j+tot)/7)*7},(_,i)=>{let n=i-j+1;if(n<1||n>tot)return '<div class="blank"></div>';let d=calendar+'-'+String(n).padStart(2,'0'),ar=ev.filter(e=>e.date==d),counts=[...new Set(ar.map(e=>e.type))];return btn('<span>'+n+'</span>'+counts.slice(0,M()?1:2).map(k=>'<span class="pill '+(/掛牌|興櫃/.test(k)?'gold':'')+'">'+(M()?k.slice(0,2):k+' '+ar.filter(e=>e.type==k).length)+'</span>').join('')+(ar.length>1?'<small>'+ar.length+' 件</small>':''),"selectDay('"+d+"')",'calday '+(d===selected?'selected ':'')+(i%7>=5?'weekend':''))}).join('')
@@ -761,7 +765,15 @@ function homeSwitch(i){homeTab=i;draw()}
 function home(){let p=by(active),a=stocks.slice().sort((a,b)=>homeTab==1?b.volRatio-a.volRatio:homeTab==2?b.chg1d-a.chg1d:b.turnoverWan-a.turnoverWan),next=events.filter(e=>e.date>=now)
 return strip()+industry.preview()+`<div class="homehero grid"><section><div class="intro row wrap"><div><div class="k">EMERGING STOCK RESEARCH</div><h1>興櫃市場總覽</h1></div>${picker()}</div><div class="panel"><div class="row wrap"><h2>價量象限</h2><div class="tools">${[1,5,20,60].map(n=>btn(n+' 日','setP('+n+')',period==n?'on':'')).join('')}</div></div><div class="row note" style="margin-top:8px"><span>量比（倍）　／　${onlyWatch?"自選股":"前 40 檔＋自選"}</span>${btn('完整象限 →','go(4)','caption')}</div>${scatter()}<div class="row tiny"><span>${mode?'等大圓點':'圓面積代表成交額'}</span><span>${period} 日漲跌幅（%） →</span></div>${watchControls()}<div class="readout row"><div><small>${p.code}　${p.sector}</small><b>${p.name}</b></div><div><small>均價</small><b>${cell(p,'p')}</b></div><div><small>${period} 日漲跌</small><b>${cell(p,period)}</b></div><div class="d"><small>量比</small><b>${F(p.volRatio)} 倍</b></div>${btn('個股研究 →','openStock('+active+')','solid')}</div></div></section>
 <aside><div class="homeaside"><div class="row"><h2>熱門個股</h2>${btn('選股模型 →','go(5)','caption')}</div>${tabs(['成交額','量比','日漲幅'],homeTab,'homeSwitch')}<div class="data head"><span>代號／名稱</span><span>均價</span><span>日漲跌</span><span>${homeTab==1?'量比':'成交額'}</span></div>${a.slice(0,5).map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+cell(s,'p')+'</span><span>'+cell(s,1)+'</span><span>'+(homeTab==1?F(s.volRatio)+'×':cash(s))+'</span>','openStock('+s.code+')','data '+(active==s.code?'pick':''))).join('')}<small class="tiny">以成交額前 40 名為範圍</small></div><div class="homeaside space"><div class="row"><h2>IPO 日程 <small>申購 ${stateOf(saleYear)}</small></h2>${btn('行事曆 →','toDay(now)','caption')}</div>${next.slice(0,3).map(eventRow).join('')}</div></aside></div><div class="panel space"><div class="row"><h2>掛牌進度</h2>${btn('董事會重訊 '+boardNews.length+' 則','channel=4;query=boardFilter=\'\';go(2)','caption')}${btn('追蹤全部 →','resetWindow();channel=0;query=stage=transition=route=board=\'\';go(2)','caption')}</div>${changes.length?'<div class="resolution">'+btn('近 30 天有 '+changes.length+' 筆掛牌日期異動 →','resetWindow();channel=0;go(2)','caption')+'</div>':''}<div class="finbox">${['興櫃','上櫃','上市'].map((m,i)=>{let a=cases.filter(x=>!x.closed&&x.market==m&&x.status!=='提前觀察');return '<article><div class="row"><h3>準'+m+'</h3>'+btn(a.length+' 件 →','resetWindow();channel='+(i+1)+';query=transition=stage=route=board=\'\';go(2)','caption')+'</div><p class="note">'+(i==0?'只計正式公告，另列提前觀察':i==1?'送件、審議及契約進度':'一般板、創新板及轉上市')+'</p></article>'}).join('')}</div></div>`}
-function go(i){$('dialog').close();if(i==1&&tab!=1){oldTab=tab;oldScroll=scrollY}if(tab!=i)stockQ='';tab=i;draw();window.scrollTo(0,0)}
+function go(i,prepare,drill=false){
+ siteHistory.visit(tab!==i||drill,()=>{
+   if(tab!==i)stockQ=''
+   prepare?.()
+   tab=i
+   draw()
+   window.scrollTo({top:0,behavior:'instant'})
+ })
+}
 function draw(){if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=[0,7,1,2,3,4,5,6].map(i=>btn(navs[i],'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener,industry.page][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab===5||tab===6)drawTable();markLists();if(tab===1){bindPicker();loadLong(by(active))}}
 document.querySelectorAll('header .brand,#syncbar button,#auto,#sources button').forEach(el=>el.disabled=false)
 // Independent of navigation so price history and industry lookups can load separately.
@@ -1034,6 +1046,10 @@ const industry=(()=>{
  }
  function update(){const body=$('#irBody');if(body)body.innerHTML=panel()}
  function set(k,v){
+   const push=(k==='view'||k==='level')&&state[k]!==v
+   siteHistory.visit(push,()=>changeView(k,v))
+ }
+ function changeView(k,v){
    state[k]=v
    if(k==='level'||k==='grade'){state.chosen='';state.q=''}
    if(k==='days'&&/^\d+$|^up/.test(state.sort))state.sort=String(state.sort).startsWith('up')?'up'+v:v
@@ -1041,11 +1057,13 @@ const industry=(()=>{
    draw()
  }
  function select(level,value,grade){
-  state.level=level;state.chosen=decodeURIComponent(value);state.q=''
-  if(grade)state.grade=Math.max(state.grade,'ABC'.indexOf(grade))
-  if(tab!==7)state.view=0
-  go(7)
-  $('#irDetail')?.scrollIntoView({block:'start'})
+   const chosen=decodeURIComponent(value)
+   go(7,()=>{
+     state.level=level;state.chosen=chosen;state.q=''
+     if(grade)state.grade=Math.max(state.grade,'ABC'.indexOf(grade))
+     if(tab!==7)state.view=0
+   },state.level!==level||state.chosen!==chosen)
+   $('#irDetail')?.scrollIntoView({block:'start'})
  }
  async function init(){
   try{
@@ -1067,10 +1085,98 @@ const industry=(()=>{
   let [l,t]=sectorResearch.split('|')
   return membership(db.rows[s.code],+l,1).includes(t)
  }
- return {page,init,profile,preview,set,select,choices,include,filterGroup(v){sectorResearch=v;drawTable()},reset(){sectorResearch=''},focus(name){state.focus=name;update()},open(){state.chosen='';state.q='';state.view=0;state.level=1;go(7)},clear(){state.chosen='';update()},search(v){state.q=v;state.chosen='';update()},order(k){state.asc=state.sort==k?!state.asc:false;state.sort=k;update()}}
+ return {page,init,profile,preview,set,select,choices,include,
+   snapshot(){return {state:{...state},sectorResearch}},
+   restore(s){state={...s.state};sectorResearch=s.sectorResearch},
+   filterGroup(v){sectorResearch=v;drawTable()},reset(){sectorResearch=''},focus(name){state.focus=name;update()},open(){go(7,()=>{state.chosen='';state.q='';state.view=0;state.level=1})},clear(){state.chosen='';update()},search(v){state.q=v;state.chosen='';update()},order(k){state.asc=state.sort==k?!state.asc:false;state.sort=k;update()}}
 })()
 
-let last=M();window.onresize=()=>{if(last!=M()){last=M();draw()}};draw();industry.init()
+// One entry per destination. Filters, chart changes and scrolling belong to that entry.
+const siteHistory=(()=>{
+ const native=window.history,dialog=$('dialog')
+ const scrollers='nav, main .irScroll, main .tablebox, main .watchRail, main .list, main .tools, main .researchNav'
+ const fields=selector=>Array.from(document.querySelectorAll(selector))
+ const recent=new Map()
+ let depth=0,modal=null,revision=0
+ function capture(){
+   const h=quoteState&&historyFor(by(quoteState.code))
+   return {
+     esbNav:1,market:currentMarket,depth,modal,
+     vars:{tab,active,period,mode,sort,filter,scope,onlyWatch,benchDays,benchSingle,transition,
+       stockQ,sector,limit,tag,order,reverse,channel,board,route,stage,query,calendar,selected,kind,
+       calmarket,view,finType,homeTab,miniKey,boardFilter,windowDays,grade,dateSort},
+     weights:scoreW.slice(),industry:industry.snapshot(),day:{...dayFocus},
+     quote:h&&{mode:quoteState.mode,code:quoteState.code,start:h[quoteState.start]?.d,end:h[quoteState.end]?.d},
+     search:$('#global')?.value||'',top:scrollY,dialogTop:dialog.scrollTop,
+     details:fields('main details').map(el=>el.open),
+     scroll:fields(scrollers).map(el=>[el.scrollLeft,el.scrollTop])
+   }
+ }
+ function valid(s){return s?.esbNav===1&&s.market===currentMarket&&!!by(s.vars.active)}
+ function save(){recent.delete(depth);native.replaceState(capture(),'')}
+ function visit(push,change){
+   revision++
+   if(push)save()
+   if(dialog.open)dialog.close()
+   modal=null
+   change()
+   if(push){
+     for(const n of recent.keys())if(n>depth)recent.delete(n)
+     depth++
+     native.pushState(capture(),'')
+   }else save()
+ }
+ function open(i){
+   if(!cases[i])return
+   visit(true,()=>{modal=i;showCase(i);dialog.scrollTop=0})
+ }
+ function restore(s){
+   if(dialog.open)dialog.close()
+   depth=s.depth
+   modal=s.modal
+   ;({tab,active,period,mode,sort,filter,scope,onlyWatch,benchDays,benchSingle,transition,
+       stockQ,sector,limit,tag,order,reverse,channel,board,route,stage,query,calendar,selected,kind,
+       calmarket,view,finType,homeTab,miniKey,boardFilter,windowDays,grade,dateSort}=s.vars)
+   scoreW.splice(0,4,...s.weights)
+   industry.restore(s.industry)
+   Object.assign(dayFocus,s.day)
+   // Short histories can expand while another screen is visible. Match by date.
+   quoteState=null
+   const q=s.quote
+   if(q&&by(q.code)){
+     const h=historyFor(by(q.code)),end=h.findIndex(p=>p.d===q.end)
+     if(end>=0)quoteState={code:q.code,mode:q.mode,start:Math.max(0,h.findIndex(p=>p.d===q.start)),end}
+   }
+   draw()
+   if($('#global'))$('#global').value=s.search
+   fields('main details').forEach((el,i)=>{if(i<s.details.length)el.open=s.details[i]})
+   fields(scrollers).forEach((el,i)=>{if(s.scroll[i])[el.scrollLeft,el.scrollTop]=s.scroll[i]})
+   if(modal!=null&&cases[modal]){showCase(modal);dialog.scrollTop=s.dialogTop}
+   window.scrollTo({top:s.top,behavior:'instant'})
+ }
+ function start(){
+   if('scrollRestoration' in native)native.scrollRestoration='manual'
+   const initial=native.state
+   if(valid(initial))restore(initial)
+   else{draw();save()}
+   // popstate fires after the browser switches entries. Keep the outgoing
+   // screen for Forward, including changes since the last explicit visit.
+   window.addEventListener('popstate',e=>{
+     revision++
+     recent.set(depth,capture())
+     if(recent.size>40)recent.delete(recent.keys().next().value)
+     if(valid(e.state))restore(recent.get(e.state.depth)||e.state)
+     else{depth=0;modal=null;dialog.close();tab=0;draw();window.scrollTo(0,0);save()}
+   })
+   window.addEventListener('pagehide',save)
+   dialog.addEventListener('cancel',e=>{e.preventDefault();back()})
+   industry.init().then(()=>{
+     if(!revision&&valid(initial)&&[5,7].includes(tab))restore(initial)
+   })
+ }
+ return {start,visit,open,back(){if(depth>0)native.back();else go(0)}}
+})()
+let last=M();window.onresize=()=>{if(last!=M()){last=M();draw()}};siteHistory.start()
 
 if(allData.meta.tradeDate>embeddedDays.at(-1)[0]){
  updateDailyTotals(allData).then(()=>{const area=document.querySelector('.marketBand');if(area)area.outerHTML=strip()})
