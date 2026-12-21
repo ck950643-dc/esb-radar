@@ -778,12 +778,12 @@ function draw(){if(tab===0||tab===4)normalizeRadar();document.querySelector('nav
 document.querySelectorAll('header .brand,#syncbar button,#auto,#sources button').forEach(el=>el.disabled=false)
 // Independent of navigation so price history and industry lookups can load separately.
 const industry=(()=>{
- const periods=[1,5,10,20,60], offsets=[0,5,10,20], levels=['大產業','次產業','細分產業','投資題材']
+ const periods=[1,5,10,20,60], levels=['大產業','次產業','細分產業','投資題材']
  const ok=Number.isFinite, sum=a=>a.reduce((v,x)=>v+x,0), mean=a=>a.length?sum(a)/a.length:null
  function median(a){a=a.filter(ok).sort((x,y)=>x-y);let m=a.length>>1;return a.length?(a.length%2?a[m]:(a[m-1]+a[m])/2):null}
  const bound=x=>Math.min(100,Math.max(0,x)), ret=(a,b)=>a>0&&b>0?100*(a/b-1):null
  let db,error='',market={},metrics={},peerMap={},cache=new Map()
- let state={level:1,view:0,days:20,grade:1,weight:0,q:'',sort:'score',asc:false,chosen:'',focus:null}
+ let state={level:1,view:0,days:20,grade:1,weight:0,q:'',sort:'score',asc:false,chosen:'',focus:null,rotation:rotationSettings()}
  function fundamental(code){
   const s=by(code),f=research[code].f.filter(x=>/^20\d\d$/.test(x[0])),a=f.at(-1),b=f.at(-2)
   const vals=[s.revYoy,s.revCumYoy].filter(ok).map(x=>bound(50+x))
@@ -807,13 +807,7 @@ const industry=(()=>{
  }
  function ready(d){
   db=d;metrics={};market={};peerMap={};cache.clear()
-  for(let offset of offsets){
-   let m=metrics[offset]={},codes=Object.keys(d.rows)
-   for(const c of codes)m[c]=metric(c,offset)
-   let all=Object.values(m),v=all.filter(x=>x.active)
-   market[offset]={old:sum(all.map(x=>x.old)),recent:sum(all.map(x=>x.recent))}
-   for(const n of [...periods,'prev'])market[offset][n]=median(v.map(x=>x[n]))
-  }
+  prepareOffset(0)
   for(let c of Object.keys(d.peers)){
    let now=d.quotes[d.date]?.[c]
    if(!now)continue
@@ -845,7 +839,7 @@ const industry=(()=>{
    g.ratio=ratios.length>=3?median(ratios):null
    g.fund=a.length>=3&&funds.length>=3?median(funds):null;g.nf=funds.length
    g.x=ok(g[5])?g[5]-m[5]:null;g.y=ok(g[20])?g[20]-m[20]:null
-   g.trend=!ok(g.x)||!ok(g.y)?'觀察':g.x>0?(g.y>0?'強勢':'轉強'):(g.y>0?'降溫':'偏弱')
+   g.trend=quadrant(g.x,g.y)
    g.share=old&&m.recent&&m.old?ret(recent/m.recent,old/m.old):null
    g.score=null
    if([g[1],g.x,g.y,g[60],g.prev,g.ratio,g.share].every(ok)){
@@ -872,7 +866,7 @@ const industry=(()=>{
    let a=[...map.values()]
    for(let g of a){
     Object.assign(g,stats(g.codes,0,w))
-    g.trail=offsets.slice(1).reverse().map(i=>stats(g.codes,i,w)).concat([{x:g.x,y:g.y}])
+    g.rotation=[]
     for(let n of periods){
       const p=g.peers.filter(v=>ok(v[n])&&db.covered[db.date].includes(v.market)&&db.covered[db.dates.at(-1-n)].includes(v.market))
       g['peerN'+n]=p.length
@@ -951,28 +945,112 @@ const industry=(()=>{
   }
   return '<p class="irNote">價量至少 60 分、區間上漲的族群中，找出表現落後、今日量比至少 1.2 倍且最新月營收年增為正的公司。同一股票可符合多個題材。</p>'+(list.length?table(['個股','所屬族群','落後百分點',n+' 日漲跌','族群漲跌','量比','月營收年增'],sorted(list,'lag').map(({g,c,s,r,lag})=>cells([ticker(c),choose(g),fmt(lag),pp(r[n]),pp(g[n]),ratio(r.ratio),pp(s.revYoy)]))):'<div class="irNone">目前沒有同時符合這些條件的個股。</div>')
  }
+ const axisPairs=[[5,20],[5,10],[10,20],[10,60],[20,60],[5,60]]
+ function rotationSettings(){return {span:0,axes:0,ago:0}}
+ const quadrant=(x,y)=>!ok(x)||!ok(y)?'觀察':x>0?(y>0?'強勢':'轉強'):(y>0?'降溫':'偏弱')
+ function prepareOffset(offset){
+   if(metrics[offset])return
+   const m=metrics[offset]={}
+   for(const c of Object.keys(db.rows))m[c]=metric(c,offset)
+   const all=Object.values(m),v=all.filter(x=>x.active)
+   market[offset]={old:sum(all.map(x=>x.old)),recent:sum(all.map(x=>x.recent))}
+   for(const n of [...periods,'prev'])market[offset][n]=median(v.map(x=>x[n]))
+ }
+ // Cache only the values needed for the chart, with a separate benchmark for each session.
+ function rotationAt(group,offset){
+   if(group.rotation[offset])return group.rotation[offset]
+   prepareOffset(offset)
+   const a=group.codes.map(c=>metrics[offset][c]).filter(x=>x.active)
+   const ratios=a.map(x=>x.ratio).filter(ok)
+   const point={total:sum(a.map(x=>x.cash)),ratio:ratios.length>=3?median(ratios):null}
+   for(const n of [5,10,20,60]){
+     const sample=a.filter(x=>ok(x[n])),value=sample.length>=3?aggregate(sample,n,state.weight):null
+     point[n]=ok(value)&&ok(market[offset][n])?value-market[offset][n]:null
+   }
+   group.rotation[offset]=point
+   return point
+ }
+ function track(key,value){
+   const s=state.rotation
+   if(key==='span'){s.span=value;s.ago=0}
+   if(key==='axes')s.axes=value
+   if(key==='focus'){
+     state.focus=value
+     if(value&&!s.span)s.span=20
+   }
+   update()
+ }
+ function scrub(value){
+   const s=state.rotation
+   s.ago=s.span-value
+   $('#irCursor').textContent=stamp(db.dates.at(-1-s.ago))
+   $('#irFrame').innerHTML=rotationFrame(groups().filter(matches))
+ }
  function rotate(a){
-   const v=a.filter(g=>ok(g.x)&&ok(g.y)).sort((x,y)=>y.total-x.total)
-   if(!v.length)return nodata
+   const {span,axes,ago}=state.rotation
+   const toolbar='<div class="irTrack irFlow"><div class="irRange"><b>回看</b><div class="tabs irTabs">'+
+     [0,10,20,60].map(n=>`<button class="${span===n?'on':''}" aria-pressed="${span===n}" onclick="industry.track('span',${n})">${n?n+' BD':'今日'}</button>`).join('')+'</div></div>'+
+     `<label>輪動軌跡 <select aria-label="輪動軌跡" onchange="industry.track('focus',this.value)">`+
+     '<option value="">'+(span?'全部族群':'只看今日')+'</option>'+a.map(g=>'<option value="'+safe(g.name)+'" '+(g.name===state.focus?'selected':'')+'>'+label(g)+'</option>').join('')+'</select></label>'+
+     `<label>橫軸 × 縱軸 <select aria-label="相對強度期間" onchange="industry.track('axes',+this.value)">`+
+     axisPairs.map(([x,y],i)=>'<option value="'+i+'" '+(i===axes?'selected':'')+'>'+x+' × '+y+' BD</option>').join('')+'</select></label></div>'
+   const timeline=span?`<div class="irTimeline"><span>${stamp(db.dates.at(-1-span))}</span><input type="range" min="0" max="${span}" value="${span-ago}" aria-label="逐日回看" oninput="industry.scrub(+this.value)"><span>${stamp(db.date)}</span><b>觀察日 <output id="irCursor">${stamp(db.dates.at(-1-ago))}</output></b></div>`:''
+   return toolbar+timeline+'<div id="irFrame">'+rotationFrame(a)+'</div>'
+ }
+ function rotationFrame(a){
+   const {span,axes,ago}=state.rotation,[short,long]=axisPairs[axes]
+   const usable=p=>ok(p.x)&&ok(p.y)
+   const series=a.map(g=>{
+     const trail=Array.from({length:span+1},(_,j)=>{
+       const offset=span-j,p=rotationAt(g,offset)
+       return {x:p[short],y:p[long],total:p.total,ratio:p.ratio,offset}
+     })
+     const p=trail[span-ago]
+     return {name:g.name,level:g.level,...p,trend:quadrant(p.x,p.y),trail}
+   })
+   const v=series.filter(usable).sort((a,b)=>b.total-a.total)
+   const focus=series.find(g=>g.name===state.focus)
+   const bounds=series.flatMap(g=>g.trail).filter(usable)
    let w=M()?348:980,h=M()?300:404,mid=w/2,b=h/2,dx=mid-30,dy=b-36
-   const focus=v.find(g=>g.name===state.focus),bounds=v.concat(focus?.trail||[])
-   const mx=Math.max(1,...bounds.map(p=>Math.abs(p.x||0))),my=Math.max(1,...bounds.map(p=>Math.abs(p.y||0)))
+   const mx=Math.max(1,...bounds.map(p=>Math.abs(p.x))),my=Math.max(1,...bounds.map(p=>Math.abs(p.y)))
    let X=x=>mid+dx*x/mx,Y=y=>b-dy*y/my
-   let graph='<svg class="irPlot" viewBox="0 0 '+w+' '+h+'" role="group" aria-label="5日及20日相對興櫃市場報酬象限">'
+   const day=stamp(db.dates.at(-1-ago))
+   const note='<p class="irNote">橫軸 '+short+' 日、縱軸 '+long+' 日，均為相對興櫃市場中位數的報酬差（百分點）。BD 為交易日。'+
+     (span?(focus?'深藍線為逐日軌跡，缺資料處斷線。':'細線連接期初空心點與觀察日圓點，選擇族群可看逐日軌跡。')+'以目前成分回推。':'')+
+     '圓面積代表成交額，顏色愈深代表量比愈高。點圓圈看最新成分股。</p>'
+   if(!v.length)return note+'<div class="irNone">'+day+' 的有效樣本不足，請切換日期或期間。</div>'
+   let graph='<svg class="irPlot" viewBox="0 0 '+w+' '+h+'" role="group" aria-label="'+day+'　'+short+'日及'+long+'日相對興櫃市場報酬象限">'
    for(let [i,t] of ['降溫','強勢','偏弱','轉強'].entries()){
      let x=i%2*mid,y=Math.floor(i/2)*b
      graph+='<rect x="'+x+'" y="'+y+'" width="'+mid+'" height="'+b+'" fill="'+['#f5efe2','#faece7','#e9f2ed','#f8f3de'][i]+'"/>'+txt(i%2?w-10:10,i<2?21:h-10,t,i%2?'end':'start',i%2?'#a24530':'#237463',600,13)
    }
    graph+=line(mid,0,mid,h,'#b1a388')+line(0,b,w,b,'#b1a388')+txt(6,b-6,'−'+fmt(mx),'start')+txt(w-6,b-6,'+'+fmt(mx),'end')+txt(mid+5,16,'+'+fmt(my))+txt(mid+5,h-6,'−'+fmt(my))
-   v.forEach((g,i)=>{
-     let d=(focus===g?g.trail:[]).map((p,j)=>ok(p.x)&&ok(p.y)?(j&&ok(g.trail[j-1].x)&&ok(g.trail[j-1].y)?'L':'M')+X(p.x)+' '+Y(p.y):'').join('')
-     const x=X(g.x),y=Y(g.y),r=Math.max(4,Math.sqrt(g.total/Math.max(1,v[0].total))*(M()?14:25)),col=g.x>=0?'#be4436':'#087864'
-     graph+='<g tabindex="0" role="button" aria-label="'+label(g)+'" onclick="industry.select('+g.level+',\''+encodeURIComponent(g.name)+'\')" onkeydown="if(event.key===\'Enter\')this.dispatchEvent(new MouseEvent(\'click\'))"><title>'+label(g)+' · 5 日 '+fmt(g.x)+' pp · 20 日 '+fmt(g.y)+' pp</title><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2.3" opacity=".85" pointer-events="none"/><circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+col+'" fill-opacity="'+Math.min(.85,.23+.19*(g.ratio||0))+'" stroke="'+col+'"/>'+(i<8?txt(x,y+4,i+1,'middle','#132d40',700,11):'')+'</g>'
-   })
-   if(focus){
-     graph+='<g pointer-events="none">'+focus.trail.map((p,j)=>ok(p.x)&&ok(p.y)?'<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="'+(j===3?6:3)+'" fill="#143654" stroke="white"/>'+txt(X(p.x)+(p.x>0?-8:8),Y(p.y)-7,['−20','−10','−5','今日'][j],p.x>0?'end':'start','#123752',700,12):'').join('')+'</g>'
+   const origin=(p,col)=>'<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="3.5" fill="#fffdf6" stroke="'+col+'" stroke-width="1.6"/>'
+   if(span>ago&&!focus){
+     graph+='<g pointer-events="none" opacity=".55">'+v.map(g=>{
+       const p=g.trail[0],col=g.x>0?'#ac3c32':'#087864'
+       return usable(p)?line(X(p.x),Y(p.y),X(g.x),Y(g.y),col,1.2)+origin(p,col):''
+     }).join('')+'</g>'
    }
-   return '<div class="irFlow irTrack"><label>輪動軌跡 <select aria-label="輪動軌跡" onchange="industry.focus(this.value)"><option value="">只看今日</option>'+v.map(g=>'<option value="'+safe(g.name)+'" '+(g===focus?'selected':'')+'>'+label(g)+'</option>').join('')+'</select></label><small>點圓圈查看成分股</small></div><p class="irNote">縱軸為 20 日、橫軸為 5 日相對興櫃市場中位數的報酬差（百分點）。圓面積代表成交額，顏色愈深代表量比愈高。軌跡連接 20、10、5 日前與今日，依現有成分回看。</p>'+graph+'</svg><div class="irKeys">'+v.slice(0,8).map((g,i)=>choose(g,(i+1)+'　'+label(g))).join('')+'</div>'+table(['族群','5 日相對強度','20 日相對強度','成交億','趨勢'],v.map(g=>cells([choose(g),pp(g.x,' pp'),pp(g.y,' pp'),fmt(g.total/1e8,2),status(g)])))
+   const cap=Math.max(1,...bounds.map(p=>p.total))
+   v.forEach((g,i)=>{
+     const x=X(g.x),y=Y(g.y),r=Math.max(4,Math.sqrt(g.total/cap)*(M()?14:25)),col=g.x>0?'#be4436':'#087864'
+     graph+=`<g tabindex="0" role="button" aria-label="${label(g)}" onclick="industry.select(${g.level},'${encodeURIComponent(g.name)}')" onkeydown="if(event.key==='Enter')this.dispatchEvent(new MouseEvent('click'))" opacity="${focus&&focus!==g ? .4 : 1}"><title>${label(g)} · ${day} · ${short} 日 ${fmt(g.x)} pp · ${long} 日 ${fmt(g.y)} pp</title><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" fill-opacity="${Math.min(.85,.23+.19*(g.ratio||0))}" stroke="${col}"/>${i<8&&focus!==g?txt(x,y+4,i+1,'middle','#132d40',700,11):''}</g>`
+   })
+   let detail=''
+   if(focus){
+     const points=focus.trail.slice(0,span-ago+1),start=points[0]
+     const path=points.map((p,i)=>usable(p)?(i&&usable(points[i-1])?'L':'M')+X(p.x)+' '+Y(p.y):'').join('')
+     graph+='<g pointer-events="none"><path d="'+path+'" fill="none" stroke="#143654" stroke-width="2" stroke-linejoin="round"/>'+
+       points.map(p=>usable(p)?'<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="1.8" fill="#143654"/>':'').join('')+
+       (usable(start)&&span>ago?origin(start,'#143654'):'')+
+       (usable(focus)?'<circle cx="'+X(focus.x)+'" cy="'+Y(focus.y)+'" r="5.5" fill="#143654" stroke="white" stroke-width="2"/>':'')+'</g>'
+     detail='<div class="irReading">'+choose(focus)+'<span>'+day+'</span>'+status(focus)+'<span>'+short+' 日 '+pp(focus.x,' pp')+'</span><span>'+long+' 日 '+pp(focus.y,' pp')+'</span>'+
+       (usable(focus)?'':'<small>當日樣本不足</small>')+(points.some(p=>!usable(p))?'<small>有效 '+points.filter(usable).length+' / '+points.length+' 個觀察點</small>':'')+'</div>'
+   }
+   return note+detail+graph+'</svg><div class="irKeys">'+v.slice(0,8).map((g,i)=>choose(g,(i+1)+'　'+label(g))).join('')+'</div>'+
+     table(['族群',short+' 日相對強度',long+' 日相對強度','成交億',...(span?['期初趨勢']:[]),'觀察日趨勢'],
+      v.map(g=>cells([choose(g),pp(g.x,' pp'),pp(g.y,' pp'),fmt(g.total/1e8,2),...(span?[status({trend:quadrant(g.trail[0].x,g.trail[0].y)})]:[]),status(g)])))
  }
  const grades={A:'核心業務',B:'成長布局',C:'潛在關聯'}
  function evidence(c,r){
@@ -1018,7 +1096,7 @@ const industry=(()=>{
   return '<details class="irMethod"><summary>評分公式、資料來源與限制</summary>'+
    '<p>每檔歸屬一條產業路徑，題材可重疊。同一題材每檔只算一次。A 為既有產品或核心業務，B 為開發、展示或驗證，C 為間接或潛在應用。分類依公司主要業務、產品與公開資料判讀，不代表實際營收占比。新股文字初判不自動加入題材。</p>'+
    '<p>有效樣本須當天有成交、近 20 日至少 12 日成交。各期間起訖都有價格才計入，至少 3 家才列族群數值。漲跌採未還原日均價，成交額加權使用當日有效成交額。今日量比取成分股今日量除以前 20 日平均量的中位數。成交占比增幅比較近 5 日與先前 20 日的全市場成交金額占比。</p>'+
-   '<p>價量分數固定使用多期指標，選擇天數改變區間漲跌、上漲占比與同業比較。以興櫃有效股報酬中位數為基準，5 日及 20 日相對強度皆正為強勢，皆非正為偏弱，僅短期為正屬轉強，僅中期為正屬降溫。</p>'+
+   '<p>價量分數固定使用多期指標，選擇天數改變區間漲跌、上漲占比與同業比較。以興櫃有效股報酬中位數為基準，5 日及 20 日相對強度皆正為強勢，皆非正為偏弱，僅短期為正屬轉強，僅中期為正屬降溫。輪動象限可獨立設定橫軸與縱軸天數，圖內趨勢依選定兩軸判斷。回看 60 BD 含起點與最新日，共 61 個觀察點。</p>'+
    '<p>各項限制在 0–100 分。相對強度占 30%，以 50 加上 5、20、60 日相對報酬百分點各乘 2.5、1.5、0.7。量能占 20%，以 50 加上單日漲跌方向乘超過 1 倍的量比增量乘 36，縮量給中性分數。廣度占 20%，取 5 日上漲及站上 20 日均價的家數比例平均。成交占比占 15%，以 50 加占比增幅的一半。加速度占 15%，以 50 加本週與前週相對強度差的 4 倍。以上為研究用自訂權重。</p>'+
    '<p>基本面獨立計分。最新單月、累計營收年增率各加 50，最近兩個完整財年 EPS 差除以前期 EPS 絕對值（最低 0.5 元）乘 50 加 50，營益率增加百分點乘 4 加 50。各項限 0–100，至少兩項才取平均，族群取有效股中位數。各公司最新財報期間可能不同。</p>'+
    '<p>上市櫃採選定同業，非全市場。資料來自 '+link('證交所','https://www.twse.com.tw/zh/trading/historical/mi-index.html')+'、'+link('櫃買中心','https://www.tpex.org.tw/zh-tw/mainboard/trading/info/mi-pricing/historical.html')+'。以上市櫃每日成交額除以成交股數作為比較均價，與興櫃日均價比較。pp 為百分點。除權息、分割及交易制度差異可能影響結果。</p></details>'
@@ -1051,7 +1129,7 @@ const industry=(()=>{
  }
  function changeView(k,v){
    state[k]=v
-   if(k==='level'||k==='grade'){state.chosen='';state.q=''}
+   if(k==='level'||k==='grade'){state.focus=null;state.chosen='';state.q=''}
    if(k==='days'&&/^\d+$|^up/.test(state.sort))state.sort=String(state.sort).startsWith('up')?'up'+v:v
    if(k==='view'){state.chosen=''}
    draw()
@@ -1067,8 +1145,8 @@ const industry=(()=>{
  }
  async function init(){
   try{
-    const data=await readJSON('./industry.json?d='+currentMarket)
-    if(data.date!==currentMarket||data.dates.at(-1)!==currentMarket||!allS.every(s=>data.points[s.code]&&data.rows[s.code]))throw Error('date')
+    const data=await readJSON('./industry.json?v=2&d='+currentMarket)
+    if(data.dates.length<121||data.date!==currentMarket||data.dates.at(-1)!==currentMarket||!allS.every(s=>data.points[s.code]?.length===data.dates.length&&data.rows[s.code]))throw Error('date')
     ready(data);error=''
   }catch(e){db=null;error='待更新'}
   if(tab===7||tab===5)draw()
@@ -1085,10 +1163,10 @@ const industry=(()=>{
   let [l,t]=sectorResearch.split('|')
   return membership(db.rows[s.code],+l,1).includes(t)
  }
- return {page,init,profile,preview,set,select,choices,include,
-   snapshot(){return {state:{...state},sectorResearch}},
-   restore(s){state={...s.state};sectorResearch=s.sectorResearch},
-   filterGroup(v){sectorResearch=v;drawTable()},reset(){sectorResearch=''},focus(name){state.focus=name;update()},open(){go(7,()=>{state.chosen='';state.q='';state.view=0;state.level=1})},clear(){state.chosen='';update()},search(v){state.q=v;state.chosen='';update()},order(k){state.asc=state.sort==k?!state.asc:false;state.sort=k;update()}}
+ return {page,init,profile,preview,set,select,choices,include,track,scrub,
+   snapshot(){return {state:{...state,rotation:{...state.rotation}},sectorResearch}},
+   restore(s){state={...s.state,rotation:{...rotationSettings(),...s.state.rotation}};sectorResearch=s.sectorResearch},
+   filterGroup(v){sectorResearch=v;drawTable()},reset(){sectorResearch=''},open(){go(7,()=>{state.chosen='';state.q='';state.view=0;state.level=1})},clear(){state.chosen='';update()},search(v){state.q=v;state.chosen='';update()},order(k){state.asc=state.sort==k?!state.asc:false;state.sort=k;update()}}
 })()
 
 // One entry per destination. Filters, chart changes and scrolling belong to that entry.
