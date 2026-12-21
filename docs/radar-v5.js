@@ -774,7 +774,7 @@ function go(i,prepare,drill=false){
    window.scrollTo({top:0,behavior:'instant'})
  })
 }
-function draw(){if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=[0,7,1,2,3,4,5,6].map(i=>btn(navs[i],'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener,industry.page][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab===5||tab===6)drawTable();markLists();if(tab===1){bindPicker();loadLong(by(active))}}
+function draw(){industry.stop();if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=[0,7,1,2,3,4,5,6].map(i=>btn(navs[i],'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener,industry.page][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab===5||tab===6)drawTable();markLists();if(tab===1){bindPicker();loadLong(by(active))}}
 document.querySelectorAll('header .brand,#syncbar button,#auto,#sources button').forEach(el=>el.disabled=false)
 // Independent of navigation so price history and industry lookups can load separately.
 const industry=(()=>{
@@ -783,7 +783,7 @@ const industry=(()=>{
  function median(a){a=a.filter(ok).sort((x,y)=>x-y);let m=a.length>>1;return a.length?(a.length%2?a[m]:(a[m-1]+a[m])/2):null}
  const bound=x=>Math.min(100,Math.max(0,x)), ret=(a,b)=>a>0&&b>0?100*(a/b-1):null
  let db,error='',market={},metrics={},peerMap={},cache=new Map()
- let state={level:1,view:0,days:20,grade:1,weight:0,q:'',sort:'score',asc:false,chosen:'',focus:null,rotation:rotationSettings()}
+ let state={level:1,view:0,days:20,grade:1,weight:0,q:'',sort:'score',asc:false,chosen:'',rotation:rotationSettings()}
  function fundamental(code){
   const s=by(code),f=research[code].f.filter(x=>/^20\d\d$/.test(x[0])),a=f.at(-1),b=f.at(-2)
   const vals=[s.revYoy,s.revCumYoy].filter(ok).map(x=>bound(50+x))
@@ -946,7 +946,7 @@ const industry=(()=>{
   return '<p class="irNote">價量至少 60 分、區間上漲的族群中，找出表現落後、今日量比至少 1.2 倍且最新月營收年增為正的公司。同一股票可符合多個題材。</p>'+(list.length?table(['個股','所屬族群','落後百分點',n+' 日漲跌','族群漲跌','量比','月營收年增'],sorted(list,'lag').map(({g,c,s,r,lag})=>cells([ticker(c),choose(g),fmt(lag),pp(r[n]),pp(g[n]),ratio(r.ratio),pp(s.revYoy)]))):'<div class="irNone">目前沒有同時符合這些條件的個股。</div>')
  }
  const axisPairs=[[5,20],[5,10],[10,20],[10,60],[20,60],[5,60]]
- function rotationSettings(){return {span:0,axes:0,ago:0}}
+ function rotationSettings(){return {span:20,axes:0,ago:0,mode:0,pins:[],row:'',expanded:false}}
  const quadrant=(x,y)=>!ok(x)||!ok(y)?'觀察':x>0?(y>0?'強勢':'轉強'):(y>0?'降溫':'偏弱')
  function prepareOffset(offset){
    if(metrics[offset])return
@@ -970,88 +970,264 @@ const industry=(()=>{
    group.rotation[offset]=point
    return point
  }
+
+ const phases=['降溫','強勢','偏弱','轉強','樣本不足']
+ const palette=['#183e65','#ad6a14','#794aa4']
+ const rotationDate=i=>stamp(db.dates.at(-1-i))
+ const usable=p=>ok(p.x)&&ok(p.y)
+ const phase=p=>usable(p)?phases.indexOf(quadrant(p.x,p.y)):4
+ const signed=n=>ok(n)?(n>0?'+':'')+fmt(n):'—'
+ const pill=p=>`<span class="rotPhase" data-phase="${phase(p)}">${phases[phase(p)]}</span>`
+ const rangeButtons=(key,values,value)=>`<div class="tabs irTabs rot-${key}">`+
+   values.map(([n,t])=>`<button class="${n===value?'on':''}" aria-pressed="${n===value}" onclick="industry.track('${key}',${n})">${t}</button>`).join('')+'</div>'
+ let clock=null,model=null
+ function stop(){
+   clearInterval(clock);clock=null
+   const btn=$('#rotPlay')
+   if(btn){btn.textContent='▶ 播放';btn.setAttribute('aria-pressed','false')}
+ }
+ function play(){
+   if(clock!==null){stop();return}
+   const s=state.rotation,btn=$('#rotPlay')
+   if(!s.span||!btn)return
+   if(!s.ago)s.ago=s.span
+   btn.textContent='Ⅱ 暫停'
+   btn.setAttribute('aria-pressed','true')
+   refreshFrame()
+   clock=setInterval(()=>{
+     if(!btn.isConnected||document.hidden||s!==state.rotation){stop();return}
+     s.ago=Math.max(0,s.ago-1)
+     refreshFrame()
+     if(!s.ago)stop()
+   },650)
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+ window.addEventListener('pagehide',stop)
  function track(key,value){
+   stop()
    const s=state.rotation
+   if(key==='mode'&&s.mode!==value){
+     siteHistory.visit(true,()=>{s.mode=value;update()})
+     return
+   }
    if(key==='span'){s.span=value;s.ago=0}
    if(key==='axes')s.axes=value
-   if(key==='focus'){
-     state.focus=value
-     if(value&&!s.span)s.span=20
+   if(key==='expand')s.expanded=!s.expanded
+   if(key==='clear')s.pins=[]
+   if(key==='pin'){
+     const g=model.rows[value]
+     if(!g)return
+     if(s.pins.includes(g.name))s.pins=s.pins.filter(n=>n!==g.name)
+     else if(s.pins.length<3)s.pins=[...s.pins,g.name]
+     else{
+       $('#rotHint').textContent='已選 3 組，請先移除一組再加入。'
+       const sel=$('#rotPin')
+       if(sel)sel.value=''
+       return
+     }
    }
    update()
  }
  function scrub(value){
+   stop()
    const s=state.rotation
-   s.ago=s.span-value
-   $('#irCursor').textContent=stamp(db.dates.at(-1-s.ago))
-   $('#irFrame').innerHTML=rotationFrame(groups().filter(matches))
+   s.ago=Math.max(0,Math.min(s.span,s.span-value))
+   refreshFrame()
+ }
+ function inspectRow(i,offset){
+   const s=state.rotation,g=model.rows[i]
+   if(!g)return
+   stop()
+   s.row=g.name
+   if(offset!=null)s.ago=offset
+   refreshFrame()
+ }
+ function pickBand(e,i){
+   const rect=e.currentTarget.getBoundingClientRect(),span=state.rotation.span
+   const j=Math.max(0,Math.min(span,Math.floor((e.clientX-rect.left)*(span+1)/rect.width)))
+   inspectRow(i,e.detail?span-j:undefined)
+ }
+ function refreshFrame(){
+   const s=state.rotation,slider=$('#rotSlider')
+   if(slider){
+     slider.value=s.span-s.ago
+     slider.setAttribute('aria-valuetext',rotationDate(s.ago))
+     $('#irCursor').textContent=rotationDate(s.ago)
+   }
+   if(!$('#irFrame'))return
+   if(!s.mode&&$('#rotLanes')){
+     updateLanes()
+   }else $('#irFrame').innerHTML=rotationFrame()
+ }
+ function rotationModel(a){
+   const s=state.rotation,[short,long]=axisPairs[s.axes]
+   // Keep the latest turnover order and a common time axis throughout replay.
+   const rows=a.map(g=>{
+     const points=Array.from({length:s.span+1},(_,i)=>{
+       const p=rotationAt(g,i)
+       return {x:p[short],y:p[long],total:p.total,ratio:p.ratio}
+     })
+     return {name:g.name,level:g.level,points}
+   }).filter(g=>g.points.some(usable)).sort((a,b)=>b.points[0].total-a.points[0].total)
+   rows.forEach((g,i)=>g.i=i)
+   const visible=s.expanded?rows:rows.slice(0,12)
+   if(s.mode===2)s.pins=s.pins.filter(name=>rows.some(g=>g.name===name))
+   return {rows,visible,short,long}
  }
  function rotate(a){
-   const {span,axes,ago}=state.rotation
-   const toolbar='<div class="irTrack irFlow"><div class="irRange"><b>回看</b><div class="tabs irTabs">'+
-     [0,10,20,60].map(n=>`<button class="${span===n?'on':''}" aria-pressed="${span===n}" onclick="industry.track('span',${n})">${n?n+' BD':'今日'}</button>`).join('')+'</div></div>'+
-     `<label>輪動軌跡 <select aria-label="輪動軌跡" onchange="industry.track('focus',this.value)">`+
-     '<option value="">'+(span?'全部族群':'只看今日')+'</option>'+a.map(g=>'<option value="'+safe(g.name)+'" '+(g.name===state.focus?'selected':'')+'>'+label(g)+'</option>').join('')+'</select></label>'+
-     `<label>橫軸 × 縱軸 <select aria-label="相對強度期間" onchange="industry.track('axes',+this.value)">`+
-     axisPairs.map(([x,y],i)=>'<option value="'+i+'" '+(i===axes?'selected':'')+'>'+x+' × '+y+' BD</option>').join('')+'</select></label></div>'
-   const timeline=span?`<div class="irTimeline"><span>${stamp(db.dates.at(-1-span))}</span><input type="range" min="0" max="${span}" value="${span-ago}" aria-label="逐日回看" oninput="industry.scrub(+this.value)"><span>${stamp(db.date)}</span><b>觀察日 <output id="irCursor">${stamp(db.dates.at(-1-ago))}</output></b></div>`:''
-   return toolbar+timeline+'<div id="irFrame">'+rotationFrame(a)+'</div>'
+   stop()
+   const extra=state.rotation.mode===2&&state.q?groups().filter(g=>state.rotation.pins.includes(g.name)&&!a.includes(g)):[]
+   model=rotationModel(a.concat(extra))
+   const {rows,short,long}=model,s=state.rotation
+   const controls=`<div class="irTrack irFlow">
+    ${rangeButtons('mode',[[0,'逐日輪動帶'],[1,'四象限名單'],[2,'氣泡象限圖']],s.mode)}
+    <div class="irRange">${rangeButtons('span',[[0,'今日'],[10,'10 BD'],[20,'20 BD'],[60,'60 BD']],s.span)}</div>
+    <label>短期 × 中期 <select aria-label="相對強度期間" onchange="industry.track('axes',+this.value)">
+    ${axisPairs.map(([x,y],i)=>`<option value="${i}" ${i===s.axes?'selected':''}>${x} × ${y} BD</option>`).join('')}</select></label></div>`
+   if(!rows.length)return controls+'<div class="irNone">這段期間的有效樣本不足，請更換期間或篩選條件。</div>'
+   const timeline=s.span?`<div class="irTimeline"><button id="rotPlay" aria-pressed="false" onclick="industry.play()">▶ 播放</button><span>${rotationDate(s.span).slice(5)}</span><input id="rotSlider" type="range" min="0" max="${s.span}" value="${s.span-s.ago}" aria-label="逐日回看" aria-valuetext="${rotationDate(s.ago)}" oninput="industry.scrub(+this.value)"><span>${rotationDate(0).slice(5)}</span><b>觀察日 <output id="irCursor">${rotationDate(s.ago)}</output></b></div>`:''
+   const expand=rows.length>12?action(s.expanded?'收合為前 12 組':'顯示全部 '+rows.length+' 組',"track('expand')",'caption'):''
+   const context=`<div class="rotContext"><span>${s.expanded||rows.length<=12?'全部 '+rows.length+' 組':'最新成交額前 12 組'}　·　相對興櫃中位數（百分點）</span>${expand}</div>`
+   const pinTools=s.mode===2?`<div class="rotPinTools"><label>比較族群 <select id="rotPin" aria-label="輪動軌跡" onchange="if(this.value)industry.track('pin',+this.selectedOptions[0].dataset.i)"><option value="">加入比較（最多 3 組）</option>${rows.map(g=>`<option data-i="${g.i}" value="${safe(g.name)}" ${s.pins.includes(g.name)?'disabled':''}>${label(g)}</option>`).join('')}</select></label>
+    ${s.pins.map((name,i)=>`<button class="rotPin" style="--tone:${palette[i]}" onclick="industry.track('pin',${rows.findIndex(g=>g.name===name)})" aria-label="移除 ${safe(name)}">${safe(name)} ×</button>`).join('')}
+    ${s.pins.length?action('清除比較',"track('clear')",'caption'):''}</div>
+    <div id="rotHint" role="status">${s.span?'滑過預覽，點選固定軌跡。線由淺至深，箭頭指向較近日期。':'只顯示最新位置，選擇回看天數即可看軌跡。'}橫軸 ${short} 日，縱軸 ${long} 日。</div>`:context
+   return `<div class="rotHub">${controls}${timeline}${pinTools}<div id="irFrame">${rotationFrame()}</div><p class="irNote">BD 為交易日，短期 ${short} 日、中期 ${long} 日。依目前成分回推，樣本不足時留空。${s.mode===2?'圓面積代表成交額，顏色深淺表示量比。':'點選族群可查看最新成分股。'}</p></div>`
  }
- function rotationFrame(a){
-   const {span,axes,ago}=state.rotation,[short,long]=axisPairs[axes]
-   const usable=p=>ok(p.x)&&ok(p.y)
-   const series=a.map(g=>{
-     const trail=Array.from({length:span+1},(_,j)=>{
-       const offset=span-j,p=rotationAt(g,offset)
-       return {x:p[short],y:p[long],total:p.total,ratio:p.ratio,offset}
-     })
-     const p=trail[span-ago]
-     return {name:g.name,level:g.level,...p,trend:quadrant(p.x,p.y),trail}
+ function rotationFrame(){
+   if(state.rotation.mode===2)return bubbles()
+   if(state.rotation.mode===1)return board()
+   return lanes()
+ }
+ function currentRow(){
+   return model.visible.find(g=>g.name===state.rotation.row)||model.visible[0]
+ }
+ function reading(g,extra=''){
+   const {short,long}=model,i=state.rotation.ago,p=g.points[i]
+   return `<div class="rotRead">${extra}${choose(g)}${pill(p)}<span>${short} 日 ${pp(p.x,' pp')}</span><span>${long} 日 ${pp(p.y,' pp')}</span><span>成交 ${fmt(p.total/1e8,2)} 億</span></div>`
+ }
+ function markDay(g){
+   const p=g.points[state.rotation.ago]
+   return `<span class="rotEnd">${pill(p)}</span><span class="rotVal">${signed(p.x)}</span><span class="rotVal">${signed(p.y)}</span>`
+ }
+ function lanes(){
+   const {visible,short,long}=model,{span,ago}=state.rotation,focus=currentRow()
+   const legend=phases.slice(0,4).map((n,k)=>`<span data-phase="${k}"><i></i>${n}</span>`).join('')
+   const ticks=span?[span,span/2,0]:[0]
+   return `<div class="rotLegend">${legend}<small>${span?'每格 1 個交易日 · 點色格查當日':'最新交易日'}</small></div>
+     <div id="rotLanes" style="--progress:${100*(span-ago+.5)/(span+1)}%">
+     <div class="rotLane rotHead"><span>${levels[state.level]}</span><div class="rotTicks">${ticks.map(i=>`<span>${rotationDate(i).slice(5)}</span>`).join('')}</div><span>觀察日</span><span class="rotVal">${short} 日</span><span class="rotVal">${long} 日</span></div>
+     ${visible.map(g=>`<div class="rotLane ${g===focus?'current':''}" data-i="${g.i}">${choose(g)}
+       <button class="rotBand" aria-label="${label(g)} 輪動紀錄" aria-pressed="${focus===g}" onclick="industry.pickBand(event,${g.i})">
+       ${g.points.slice().reverse().map((p,j)=>`<i data-phase="${phase(p)}" title="${rotationDate(span-j)}　${label(g)}　${phases[phase(p)]}"></i>`).join('')}</button>
+       ${markDay(g)}</div>`).join('')}</div><div id="rotReadout" aria-live="polite">${reading(focus)}</div>`
+ }
+ function updateLanes(){
+   const s=state.rotation,focus=currentRow(),root=$('#rotLanes')
+   root.style.setProperty('--progress',100*(s.span-s.ago+.5)/(s.span+1)+'%')
+   for(const row of root.querySelectorAll('[data-i]')){
+     const g=model.rows[+row.dataset.i],p=g.points[s.ago]
+     row.classList.toggle('current',g===focus)
+     row.querySelector('button.rotBand').setAttribute('aria-pressed',g===focus)
+     row.querySelector('.rotEnd').innerHTML=pill(p)
+     const vals=row.querySelectorAll('.rotVal')
+     vals[0].textContent=signed(p.x);vals[1].textContent=signed(p.y)
+   }
+   $('#rotReadout').innerHTML=reading(focus)
+ }
+ function board(){
+   const {visible,short}=model,{span,ago}=state.rotation,focus=currentRow()
+   const blocks=phases.slice(0,4).map((n,k)=>{
+     const members=visible.filter(g=>phase(g.points[ago])===k)
+     return `<section data-phase="${k}"><div class="rotQHead"><strong>${n} · ${members.length}</strong><small>${['短弱中強','短中皆強','短中皆弱','短強中弱'][k]}</small></div>
+       ${members.map(g=>`<button class="rotQRow" aria-pressed="${focus===g}" onclick="industry.inspectRow(${g.i})"><span>${label(g)}</span><span>${signed(g.points[ago].x)}</span></button>`).join('')||'<small class="rotEmpty">無符合族群</small>'}</section>`
    })
-   const v=series.filter(usable).sort((a,b)=>b.total-a.total)
-   const focus=series.find(g=>g.name===state.focus)
-   const bounds=series.flatMap(g=>g.trail).filter(usable)
-   let w=M()?348:980,h=M()?300:404,mid=w/2,b=h/2,dx=mid-30,dy=b-36
+   const dates=Array.from(new Set([4,3,2,1,0].map(k=>ago+Math.round((span-ago)*k/4))))
+   const missing=visible.filter(g=>!usable(g.points[ago]))
+   return `<div class="rotQNote">${short} 日相對強度　·　點名稱看輪動紀錄</div><div class="rotBoard">${blocks.join('')}</div>
+     ${missing.length?'<small>樣本不足　'+missing.map(g=>label(g)).join('、')+'</small>':''}
+     <div class="rotBoardDetail">${reading(focus)}${span?`<div class="rotSteps">${dates.map(i=>`<div data-phase="${phase(focus.points[i])}"><small>${rotationDate(i).slice(5)}</small><b>${phases[phase(focus.points[i])]}</b></div>`).join('')}</div>`:''}</div>`
+ }
+
+ function bubbles(){
+   const s=state.rotation,{rows,short,long}=model,day=rotationDate(s.ago)
+   const dots=rows.filter(g=>usable(g.points[s.ago])).sort((a,b)=>b.points[s.ago].total-a.points[s.ago].total)
+   const bounds=rows.flatMap(g=>g.points).filter(usable)
+   let w=M()?348:980,h=M()?300:398,mid=w/2,b=h/2,dx=mid-30,dy=b-36
    const mx=Math.max(1,...bounds.map(p=>Math.abs(p.x))),my=Math.max(1,...bounds.map(p=>Math.abs(p.y)))
-   let X=x=>mid+dx*x/mx,Y=y=>b-dy*y/my
-   const day=stamp(db.dates.at(-1-ago))
-   const note='<p class="irNote">橫軸 '+short+' 日、縱軸 '+long+' 日，均為相對興櫃市場中位數的報酬差（百分點）。BD 為交易日。'+
-     (span?(focus?'深藍線為逐日軌跡，缺資料處斷線。':'細線連接期初空心點與觀察日圓點，選擇族群可看逐日軌跡。')+'以目前成分回推。':'')+
-     '圓面積代表成交額，顏色愈深代表量比愈高。點圓圈看最新成分股。</p>'
-   if(!v.length)return note+'<div class="irNone">'+day+' 的有效樣本不足，請切換日期或期間。</div>'
-   let graph='<svg class="irPlot" viewBox="0 0 '+w+' '+h+'" role="group" aria-label="'+day+'　'+short+'日及'+long+'日相對興櫃市場報酬象限">'
-   for(let [i,t] of ['降溫','強勢','偏弱','轉強'].entries()){
-     let x=i%2*mid,y=Math.floor(i/2)*b
-     graph+='<rect x="'+x+'" y="'+y+'" width="'+mid+'" height="'+b+'" fill="'+['#f5efe2','#faece7','#e9f2ed','#f8f3de'][i]+'"/>'+txt(i%2?w-10:10,i<2?21:h-10,t,i%2?'end':'start',i%2?'#a24530':'#237463',600,13)
+   const X=x=>mid+dx*x/mx,Y=y=>b-dy*y/my
+   model.plot={X,Y,w,h}
+   let graph=`<svg class="irPlot" viewBox="0 0 ${w} ${h}" role="group" aria-label="${day}　${short}日及${long}日相對興櫃市場報酬象限">`
+   for(let [i,t] of phases.slice(0,4).entries()){
+     const x=i%2*mid,y=Math.floor(i/2)*b
+     graph+=`<rect x="${x}" y="${y}" width="${mid}" height="${b}" fill="${['#eef1f6','#fbefeb','#ebf4ef','#fbf4df'][i]}"/>`+txt(i%2?w-10:10,i<2?21:h-10,t,i%2?'end':'start',['#536989','#a24530','#237463','#926114'][i],600,13)
    }
    graph+=line(mid,0,mid,h,'#b1a388')+line(0,b,w,b,'#b1a388')+txt(6,b-6,'−'+fmt(mx),'start')+txt(w-6,b-6,'+'+fmt(mx),'end')+txt(mid+5,16,'+'+fmt(my))+txt(mid+5,h-6,'−'+fmt(my))
-   const origin=(p,col)=>'<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="3.5" fill="#fffdf6" stroke="'+col+'" stroke-width="1.6"/>'
-   if(span>ago&&!focus){
-     graph+='<g pointer-events="none" opacity=".55">'+v.map(g=>{
-       const p=g.trail[0],col=g.x>0?'#ac3c32':'#087864'
-       return usable(p)?line(X(p.x),Y(p.y),X(g.x),Y(g.y),col,1.2)+origin(p,col):''
-     }).join('')+'</g>'
-   }
    const cap=Math.max(1,...bounds.map(p=>p.total))
-   v.forEach((g,i)=>{
-     const x=X(g.x),y=Y(g.y),r=Math.max(4,Math.sqrt(g.total/cap)*(M()?14:25)),col=g.x>0?'#be4436':'#087864'
-     graph+=`<g tabindex="0" role="button" aria-label="${label(g)}" onclick="industry.select(${g.level},'${encodeURIComponent(g.name)}')" onkeydown="if(event.key==='Enter')this.dispatchEvent(new MouseEvent('click'))" opacity="${focus&&focus!==g ? .4 : 1}"><title>${label(g)} · ${day} · ${short} 日 ${fmt(g.x)} pp · ${long} 日 ${fmt(g.y)} pp</title><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" fill-opacity="${Math.min(.85,.23+.19*(g.ratio||0))}" stroke="${col}"/>${i<8&&focus!==g?txt(x,y+4,i+1,'middle','#132d40',700,11):''}</g>`
+   graph+=dots.map(g=>{
+     const p=g.points[s.ago],r=Math.max(4,Math.sqrt(p.total/cap)*(M()?14:24)),col=p.x>0?'#be4436':'#087864'
+     return `<g class="rotDot" data-id="${g.i}" role="button" tabindex="0" aria-label="${label(g)}" aria-pressed="${s.pins.includes(g.name)}" onpointerenter="if(event.pointerType==='mouse')industry.previewTrail(${g.i})" onpointerleave="industry.previewTrail()" onfocus="if(this.matches(':focus-visible'))industry.previewTrail(${g.i})" onblur="industry.previewTrail()" onclick="industry.track('pin',${g.i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();industry.track('pin',${g.i})}"><circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${r}" fill="${col}" fill-opacity="${Math.min(.84,.25+.19*(p.ratio||0))}" stroke="${col}" stroke-width="1.3"/></g>`
+   }).join('')
+   const focus=trailGroups()
+   graph+=`<g id="rotPaths" pointer-events="none">${trailMarkup(focus)}</g></svg>`
+   const tableRows=dots.map(g=>{
+     const p=g.points[s.ago],held=s.pins.includes(g.name)
+     return cells([choose(g),action(held?'移除':'＋ 比較',`track('pin',${g.i})`,'caption'),pp(p.x,' pp'),pp(p.y,' pp'),fmt(p.total/1e8,2),pill(p)])
    })
-   let detail=''
-   if(focus){
-     const points=focus.trail.slice(0,span-ago+1),start=points[0]
-     const path=points.map((p,i)=>usable(p)?(i&&usable(points[i-1])?'L':'M')+X(p.x)+' '+Y(p.y):'').join('')
-     graph+='<g pointer-events="none"><path d="'+path+'" fill="none" stroke="#143654" stroke-width="2" stroke-linejoin="round"/>'+
-       points.map(p=>usable(p)?'<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="1.8" fill="#143654"/>':'').join('')+
-       (usable(start)&&span>ago?origin(start,'#143654'):'')+
-       (usable(focus)?'<circle cx="'+X(focus.x)+'" cy="'+Y(focus.y)+'" r="5.5" fill="#143654" stroke="white" stroke-width="2"/>':'')+'</g>'
-     detail='<div class="irReading">'+choose(focus)+'<span>'+day+'</span>'+status(focus)+'<span>'+short+' 日 '+pp(focus.x,' pp')+'</span><span>'+long+' 日 '+pp(focus.y,' pp')+'</span>'+
-       (usable(focus)?'':'<small>當日樣本不足</small>')+(points.some(p=>!usable(p))?'<small>有效 '+points.filter(usable).length+' / '+points.length+' 個觀察點</small>':'')+'</div>'
-   }
-   return note+detail+graph+'</svg><div class="irKeys">'+v.slice(0,8).map((g,i)=>choose(g,(i+1)+'　'+label(g))).join('')+'</div>'+
-     table(['族群',short+' 日相對強度',long+' 日相對強度','成交億',...(span?['期初趨勢']:[]),'觀察日趨勢'],
-      v.map(g=>cells([choose(g),pp(g.x,' pp'),pp(g.y,' pp'),fmt(g.total/1e8,2),...(span?[status({trend:quadrant(g.trail[0].x,g.trail[0].y)})]:[]),status(g)])))
+   return `<div class="rotPlotWrap ${focus.length?'hasFocus':''}">${graph}<div id="rotTip" hidden></div></div>
+     <div id="rotCompare">${compareMarkup(focus)}</div>`+
+     (dots.length?table(['族群','軌跡',short+' 日相對強度',long+' 日相對強度','成交億','觀察日趨勢'],tableRows):'<div class="irNone">觀察日樣本不足，請切換日期。</div>')
  }
+ function trailGroups(i){
+   const r=model.rows[i],s=state.rotation
+   const list=s.pins.map((n,j)=>({g:model.rows.find(g=>g.name===n),tone:palette[j]})).filter(t=>t.g)
+   if(r&&!s.pins.includes(r.name)&&list.length<3)list.push({g:r,tone:palette[list.length]})
+   return list
+ }
+ function compareMarkup(list){
+   return list.length?list.map(({g,tone})=>reading(g,`<i class="rotKey" style="background:${tone}"></i>`)).join(''):'<div class="rotEmpty">可在圖上點選族群，或從清單加入比較。</div>'
+ }
+ function previewTrail(i){
+   const group=$('#rotPaths')
+   if(!group||!model?.plot)return
+   const list=trailGroups(i)
+   $('.rotPlotWrap').classList.toggle('hasFocus',!!list.length)
+   const g=model.rows[i],tip=$('#rotTip'),p=g?.points[state.rotation.ago]
+   tip.hidden=!p
+   if(p){
+     const {X,Y,w,h}=model.plot
+     tip.style.left=100*X(p.x)/w+'%'
+     tip.style.top=100*Y(p.y)/h+'%'
+     tip.style.transform='translate('+(p.x>0?'calc(-100% - 10px)':'10px')+', '+(p.y>0?'10px':'calc(-100% - 10px)')+')'
+     tip.innerHTML=label(g)+' · '+phases[phase(p)]
+   }
+   group.innerHTML=trailMarkup(list)
+   $('#rotCompare').innerHTML=compareMarkup(list)
+ }
+ function trailMarkup(list){
+   const {span,ago}=state.rotation,{X,Y}=model.plot
+   return list.map(({g,tone})=>{
+     let shapes='',last=null
+     for(let j=span;j>=ago;j--){
+       const p=g.points[j]
+       if(!usable(p)){last=null;continue}
+       const x=X(p.x),y=Y(p.y),alpha=.17+.83*(span-j)/Math.max(1,span-ago)
+       if(last){
+         const dir=Math.atan2(y-last.y,x-last.x)*180/Math.PI,len=Math.hypot(x-last.x,y-last.y)
+         const arrow=len>9&&(j===ago||(j-ago)%Math.max(3,Math.ceil(span/5))===0)
+         shapes+=`<g opacity="${alpha}"><path d="M${last.x} ${last.y}L${x} ${y}" stroke="${tone}" stroke-width="2" fill="none"/>`
+         if(arrow)shapes+=`<path d="M-4 -3.4 L4 0 L-4 3.4 Z" fill="${tone}" transform="translate(${(x+last.x)/2} ${(y+last.y)/2}) rotate(${dir})"/>`
+         shapes+='</g>'
+       }
+       if(j===span&&span>ago)shapes+=`<circle cx="${x}" cy="${y}" r="4" fill="#fffdf6" stroke="${tone}" stroke-width="1.7"/>`
+       if(j===ago)shapes+=`<circle cx="${x}" cy="${y}" r="6" fill="${tone}" stroke="#fff" stroke-width="2"/>`
+       if(j!==span&&j!==ago)shapes+=`<circle cx="${x}" cy="${y}" r="1.6" fill="${tone}" opacity="${alpha}"/>`
+       last={x,y}
+     }
+     return `<g class="rotTrail" data-name="${safe(g.name)}">${shapes}</g>`
+   }).join('')
+ }
+
  const grades={A:'核心業務',B:'成長布局',C:'潛在關聯'}
  function evidence(c,r){
   const alert=db.alerts?.[c]
@@ -1103,7 +1279,7 @@ const industry=(()=>{
  }
  function panel(){
    const arr=groups(),a=arr.filter(matches),g=arr.find(g=>g.name===state.chosen)
-   return (g?drill(g):'')+(state.q?'':summary(arr))+'<div class="row wrap irSwitch">'+filter('view',['動能排行','輪動象限','熱力圖','跨市場','放量落後股'].map((v,i)=>[i,v]),state.view)+'<small>'+a.length+' 組 · 點名稱查看成分</small></div>'+
+   return (g?drill(g):'')+(state.q||state.view===1?'':summary(arr))+'<div class="row wrap irSwitch">'+filter('view',['動能排行','輪動象限','熱力圖','跨市場','放量落後股'].map((v,i)=>[i,v]),state.view)+'<small>'+a.length+(state.view===1?' 組 · 輪動分析':' 組 · 點名稱查看成分')+'</small></div>'+
      (!a.length?nodata:[rank,rotate,heat,cross,leaders][state.view](a))+method()
  }
  function page(){
@@ -1112,7 +1288,7 @@ const industry=(()=>{
    let missing=db.dates.slice(-61).filter(d=>db.covered[d]?.length!==2)
    const notices=Object.entries(db.rows).filter(([c,r])=>r.auto||r.changed||db.alerts[c])
    return intro+'<div class="ir" id="irPage"><div class="irSource">興櫃 '+Object.keys(db.rows).length+' 檔　／　上市櫃比較樣本 '+Object.keys(peerMap).length+' 檔　／　分類整理 '+stamp(db.review)+(missing.length?'　部分同業行情缺漏，共 '+missing.length+' 日':'')+'</div>'+
-    '<div class="irControls"><div class="row wrap">'+filter('level',levels.map((v,i)=>[i,v]),state.level)+filter('days',periods.map(n=>[n,n+' 日']),state.days)+'</div>'+
+    '<div class="irControls"><div class="row wrap">'+filter('level',levels.map((v,i)=>[i,v]),state.level)+(state.view===1&&!state.chosen?'':filter('days',periods.map(n=>[n,n+' 日']),state.days))+'</div>'+
     '<div class="irFlow"><input type="search" placeholder="搜尋產業、題材或個股" value="'+safe(state.q)+'" aria-label="搜尋產業、題材或個股" oninput="industry.search(this.value)">'+picker('weight','報酬',['中位數','等權平均','成交額加權'])+(state.level===3?picker('grade','關聯度',['A 核心','A＋B 布局','A＋B＋C 全部']):'')+'</div></div>'+
     (notices.length||db.changes.length?'<details class="irMore"><summary>新股、業務異動與重訊線索（'+notices.length+'）及分類紀錄</summary><p>重訊標題僅供複核，不更動題材等級。</p>'+notices.map(([c,r])=>'<div class="irProof">'+ticker(c)+evidence(c,r)+'</div>').join('')+db.changes.slice(-25).reverse().map(([d,c,a,b,t,u])=>'<p>'+safe(d+' '+c+' '+a.join(' › ')+' → '+b.join(' › ')+' '+JSON.stringify(t)+' → '+JSON.stringify(u))+'</p>').join('')+'</details>':'')+
     '<div id="irBody">'+panel()+'</div></div>'
@@ -1122,14 +1298,14 @@ const industry=(()=>{
    const v=sorted(groups(1,1,0),'score').filter(g=>ok(g.score))
    return '<div id="irPreview" class="irPreview">'+action('產業動能 →','open()','caption')+'<span>價量分數</span>'+v.slice(0,3).map(g=>choose(g,label(g)+'　<b>'+g.score+'</b>')).join('')+(v.length>3?choose(v.at(-1),'低分　'+label(v.at(-1))+'　'+v.at(-1).score):'')+'</div>'
  }
- function update(){const body=$('#irBody');if(body)body.innerHTML=panel()}
+ function update(){stop();const body=$('#irBody');if(body)body.innerHTML=panel()}
  function set(k,v){
    const push=(k==='view'||k==='level')&&state[k]!==v
    siteHistory.visit(push,()=>changeView(k,v))
  }
  function changeView(k,v){
    state[k]=v
-   if(k==='level'||k==='grade'){state.focus=null;state.chosen='';state.q=''}
+   if(k==='level'||k==='grade'){state.rotation.pins=[];state.rotation.row='';state.rotation.expanded=false;state.chosen='';state.q=''}
    if(k==='days'&&/^\d+$|^up/.test(state.sort))state.sort=String(state.sort).startsWith('up')?'up'+v:v
    if(k==='view'){state.chosen=''}
    draw()
@@ -1137,6 +1313,7 @@ const industry=(()=>{
  function select(level,value,grade){
    const chosen=decodeURIComponent(value)
    go(7,()=>{
+     if(state.level!==level){state.rotation.pins=[];state.rotation.row=''}
      state.level=level;state.chosen=chosen;state.q=''
      if(grade)state.grade=Math.max(state.grade,'ABC'.indexOf(grade))
      if(tab!==7)state.view=0
@@ -1163,9 +1340,9 @@ const industry=(()=>{
   let [l,t]=sectorResearch.split('|')
   return membership(db.rows[s.code],+l,1).includes(t)
  }
- return {page,init,profile,preview,set,select,choices,include,track,scrub,
-   snapshot(){return {state:{...state,rotation:{...state.rotation}},sectorResearch}},
-   restore(s){state={...s.state,rotation:{...rotationSettings(),...s.state.rotation}};sectorResearch=s.sectorResearch},
+ return {page,init,profile,preview,set,select,choices,include,track,scrub,play,stop,inspectRow,pickBand,previewTrail,
+   snapshot(){return {state:{...state,rotation:{...state.rotation,pins:state.rotation.pins.slice()}},sectorResearch}},
+   restore(s){state={...s.state,rotation:{...rotationSettings(),...s.state.rotation,pins:[...(s.state.rotation?.pins||[])]}};sectorResearch=s.sectorResearch},
    filterGroup(v){sectorResearch=v;drawTable()},reset(){sectorResearch=''},open(){go(7,()=>{state.chosen='';state.q='';state.view=0;state.level=1})},clear(){state.chosen='';update()},search(v){state.q=v;state.chosen='';update()},order(k){state.asc=state.sort==k?!state.asc:false;state.sort=k;update()}}
 })()
 
