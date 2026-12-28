@@ -16,8 +16,12 @@ def auctions(year):
     f = j['fields']
     src.require(str(j['date'])==str(year),'Incorrect auction year')
     src.require(j['stat'].lower() == 'ok' and '撥券日期' in f[15] and '取消' in f[-1] and j['data'])
+    # Do not substitute 最低投標價格 or 得標加權平均價格 for 實際承銷價格.
+    actual = [i for i, field in enumerate(f) if src.clean(field).startswith('實際承銷價')]
+    src.require(len(actual)==1 and '最低投標價' in f[10], 'Changed auction price fields')
     result = {}
     for x in j['data']:
+        src.require(len(x)==len(f), 'Incomplete auction row')
         c = src.symbol(x[3])
         market = re.search('初(上市|上櫃)', x[5])
         if not c or not market or src.clean(x[-1]) or '增資' in x[5]:
@@ -29,7 +33,8 @@ def auctions(year):
             continue
         key = market[1]+c
         if key not in result or start > result[key][1]:
-            result[key] = [c,start,end,bid,day,market[1],src.clean(x[2]),src.clean(x[16]),src.clean(x[10])]
+            result[key] = [c,start,end,bid,day,market[1],src.clean(x[2]),src.clean(x[16]),
+                           src.offer_price(x[10]),src.offer_price(x[actual[0]])]
     return list(result.values())
 
 

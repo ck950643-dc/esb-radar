@@ -29,8 +29,10 @@ class Dates(unittest.TestCase):
     def test_auction_scope(self):
         f=['']*26
         f[15],f[-1]='撥券日期','取消競價拍賣'
+        f[10],f[23],f[24]='最低投標價格(元)','得標加權平均價格(元)','實際承銷價格(元)'
         entry=['1','2026/12/23','測試','1234','集中交易市場','初上市','美國標',
                '2026/12/17','2026/12/21','1000','150','1','5','50','400','2027/01/05','券商']+['']*9
+        entry[23:25]=['196.88','188.5500']
         other=list(entry)
         other[3],other[5]='12345','有擔保轉換公司債'
         cancelled=list(entry)
@@ -39,6 +41,12 @@ class Dates(unittest.TestCase):
             rows=ls.auctions(2026)
             self.assertEqual(len(rows),1)
             self.assertEqual(rows[0][:5],self.bid)
+            self.assertEqual(rows[0][8:],['150','188.55'])
+            entry[24]='0'
+            self.assertEqual(ls.auctions(2026)[0][9],'')
+            f[24]='未知欄位'
+            with self.assertRaises(ValueError):
+                ls.auctions(2026)
 
     def test_median_and_holidays(self):
         rows=[[str(n),'樣本','2026-01-01','','','','2026-01-09','','','',False] for n in range(5)]

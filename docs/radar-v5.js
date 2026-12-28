@@ -494,13 +494,13 @@ function openStock(c){
 }
 function back(){siteHistory.back()}
 for(const s of allS)if(!s.history.at(-1).p)s.chg1d=null
-function eventFor(v,date,type,srcIndex){if(date&&!events.some(e=>e.date===date&&e.c===v.c&&e.type===type))events.push({...v,date,type,origin:srcIndex})}
-function addCase(c,n,market,status,dt,b,way,broker,origin,price='',note='',closed=false){let v={c,n,market,status,dt,b,way,broker,origin,price,note,closed};cases.push(v);return v}
+function eventFor(v,date,type,srcIndex){if(date&&!events.some(e=>e.date===date&&e.c===v.c&&e.type===type))events.push({...v,caseRef:v,date,type,origin:srcIndex})}
+function addCase(c,n,market,status,dt,b,way,broker,origin,price='',note='',closed=false){let v={c,n,market,status,dt,b,way,broker,origin,registryPrice:price,note,closed};cases.push(v);return v}
 for(let [c,n,ap,re,ok,reg,dt,broker,price,note,withdrawn] of data.apps){
  const sale=data.sale.find(a=>a[0]==c&&a[8].includes('初上市')&&a[2]>=ap)
  dt=withdrawn?'':dt||sale?.[5]||''
  const status=withdrawn?'已撤件':dt?(dt<=cut?'已掛牌':'已定掛牌日'):reg?'契約報備':ok?'董事會通過':re?'有審議紀錄':'已送件'
- const v=addCase(c,n,'上市',status,dt,note.includes('創新板')?'創新板':'一般板',note.includes('櫃轉市')?'上櫃轉上市':n.includes('KY')?'KY 第一上市':'本國初上市',broker,0,price||sale?.[6],note,!!withdrawn||!!dt&&dt<=cut)
+ const v=addCase(c,n,'上市',status,dt,note.includes('創新板')?'創新板':'一般板',note.includes('櫃轉市')?'上櫃轉上市':n.includes('KY')?'KY 第一上市':'本國初上市',broker,0,price,note,!!withdrawn||!!dt&&dt<=cut)
  v.dates=[ap,re,ok,reg]
  eventFor(v,dt,'掛牌',sale?3:0)
 }
@@ -510,7 +510,7 @@ for(let [k,group] of Object.entries(ipo))for(let s of group){
  const withdrawn=k==='closed'&&!listed
  const dt=withdrawn?'':listed||sale?.[5]||''
  const st=dt?(dt<=cut?'已掛牌':'已定掛牌日'):({applying:'已送件',reviewing:'有審議紀錄',approved:'同意契約',closed:'已撤件'})[k]
- const v=addCase(c,s.name.split(' (')[0],'上櫃',st,dt,'','',s.note.startsWith('主辦：')?s.note.split(' ·')[0].replace('主辦：',''):'',1,s.note.match(/承銷價：([.\d]+)/)?.[1]||sale?.[6],s.note,k==='closed'||!!dt&&dt<=cut)
+ const v=addCase(c,s.name.split(' (')[0],'上櫃',st,dt,'','',s.note.startsWith('主辦：')?s.note.split(' ·')[0].replace('主辦：',''):'',1,s.note.match(/承銷價：([.\d]+)/)?.[1],s.note,k==='closed'||!!dt&&dt<=cut)
  v.dates=s.dates
  eventFor(v,dt,'掛牌',sale?3:1)
 }
@@ -521,15 +521,21 @@ for(let [c,n,dt,broker,announced] of feed.esb||legacyESB){
 }
 if(cut<'2026-12-29'&&!cases.some(v=>v.n.includes('磐石醫藥')))addCase('','磐石醫藥','興櫃','提前觀察','','','','',5,'','媒體報導規劃於 2026/12/29 登錄，尚未核對正式交易公告。')
 if(cut<'2028'&&!cases.some(v=>v.c=='7916')&&!by('7916'))addCase('7916','星耀投控','興櫃','提前觀察','','','','',6,'','公司規劃 2027 年登錄，確切日期以櫃買中心為準。')
-for(let [c,n,start,end,lot,dt,price,ref,kind,broker] of data.sale){
+for(let [c,n,start,end,lot,dt,legacy,ref,kind,broker,confirmation] of data.sale){
  const market=kind.includes('初上櫃')?'上櫃':'上市'
  let v=cases.find(x=>x.c===c&&x.market===market&&x.status!=='已撤件'&&start>=(x.dates?.[0]||''))
  if(!v&&dt&&!cases.some(x=>x.market===market&&x.c===c&&x.status==='已撤件'&&start>=x.dates?.[0])){
-  v=addCase(c,n,market,dt<=cut?'已掛牌':'已定掛牌日',dt,kind.includes('創新板')?'創新板':'','',broker,3,price,'依證交所申購公告',dt<=cut)
+  v=addCase(c,n,market,dt<=cut?'已掛牌':'已定掛牌日',dt,kind.includes('創新板')?'創新板':'','',broker,3,'','依證交所申購公告',dt<=cut)
   eventFor(v,dt,'掛牌',3)
  }
  if(!v)continue
+ if(v.offer&&v.offer[0]>start)continue
  v.offer=[start,end,lot,ref]
+ v.provisional=offerNumber(ref)
+ // Old releases merged the two prices. Equal legacy values are ambiguous.
+ v.confirmed=confirmation===undefined
+   ?(v.provisional&&offerNumber(legacy)!==v.provisional?offerNumber(legacy):null)
+   :offerNumber(confirmation)
  ;[start,end,lot].forEach((d,i)=>eventFor(v,d,['申購開始','申購截止','抽籤'][i],3))
 }
 const timeline=feed.listing||{},holidaySets=timeline.holidays||{}
@@ -558,7 +564,7 @@ function dateTag(v){
  return v.tier?'<span class="certainty g'+v.tier+'">'+v.tier+' '+gradeTitles[v.tier]+'</span>':'<span class="note">尚無日期</span>'
 }
 function sourceLink(v,k){
- const target=k==='auction'?scheduleUrl(k,v.bid?.[0].slice(0,4)||v.when.slice(0,4)):k==='sale'?scheduleUrl(k,v.offer?.[2].slice(0,4)||v.when.slice(0,4)):k==='mis'?src[2]:src[v.market==='上市'?0:1]
+ const target=k==='auction'?scheduleUrl(k,v.bid?.[2]?.slice(0,4)||v.when?.slice(0,4)||now.slice(0,4)):k==='sale'?scheduleUrl(k,v.offer?.[2]?.slice(0,4)||v.when?.slice(0,4)||now.slice(0,4)):k==='mis'?src[2]:src[v.market==='上市'?0:1]
  const label={auction:'證交所競拍公告',sale:'證交所申購公告',mis:'櫃買市場公告',register:v.market==='上市'?'證交所上市名單':'櫃買上櫃名單'}[k]
  return link(label,target)
 }
@@ -590,14 +596,15 @@ for(const [c,n,ap,re,ok,reg,dt,broker,price,note,withdrawn] of otcRows){
  const v=addCase(c,n,'上櫃',dt&&dt<=cut?'已掛牌':reg?'同意契約':ok?'董事會通過':re?'有審議紀錄':'已送件',dt,'','',broker,1,price,note,!!dt&&dt<=cut)
  v.dates=[ap,re,ok,reg]
 }
-for(let [c,start,end,result,delivery,market,name,broker,floor] of data.auc){
+for(let [c,start,end,result,delivery,market,name,broker,floor,actual] of data.auc){
  let v=cases.find(x=>x.c===c&&x.status!=='已撤件'&&x.market!=='興櫃'&&(!market||market===x.market)&&start>=(x.dates?.[0]||''))
  if(!v&&market&&timeline.dates?.[market+c]?.tier&&!cases.some(x=>x.c===c&&x.market===market)){
   v=addCase(c,name,market,'競拍公告',delivery,'','',broker,4)
  }
  if(!v)continue
  v.bid=[start,end,result]
- v.floor=floor
+ v.floor=offerNumber(floor)
+ v.auctionPrice=offerNumber(actual)
  ;[start,end,result].forEach((d,i)=>eventFor(v,d,['競拍開始','競拍截止','開標'][i],4))
 }
 for(let i=events.length-1;i>=0;i--)if(events[i].type==='掛牌')events.splice(i,1)
@@ -627,7 +634,7 @@ for(const v of cases){
  if(v.market!=='興櫃'&&v.dt)eventFor(v,v.dt,v.tier==='B'?'預計掛牌':'掛牌',v.origin)
 }
 for(const e of events){
- const v=cases.find(v=>v.c===e.c&&v.market===e.market&&v.status!=='已撤件')
+ const v=e.caseRef
  if(v){e.tier=v.tier;e.status=v.status}
 }
 
@@ -648,9 +655,45 @@ for(const x of boardNews){const v=official(x);if(v&&!v.decision)v.decision=x}
 
 
 events.sort((a,b)=>a.date.localeCompare(b.date)||a.type.localeCompare(b.type));cases.sort((a,b)=>a.closed-b.closed||((a.dt||'z').localeCompare(b.dt||'z')))
-function eventRow(e){return '<button class="event" onclick="inspect('+cases.findIndex(v=>v.c==e.c&&v.market===e.market&&v.status===e.status)+')"><time>'+D(e.date)+'</time><div><b>' +safe(e.n)+'</b>　'+e.c+'<small>'+e.market+(/掛牌|登錄/.test(e.type)&&e.tier?' · '+e.tier+' '+gradeTitles[e.tier]:'')+(e.price?'　承銷價 '+e.price+' 元':'')+'</small></div><span class="pill '+(/掛牌|登錄/.test(e.type)?'gold':'')+'">'+e.type+'</span></button>'}
+
+ // Use only explicitly published fields for confirmation. Zero is a TWSE placeholder.
+ function offerNumber(raw){
+   const v=String(raw??'').replaceAll(',','').trim()
+   return /^\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(+v)&&+v>0?+v:null
+ }
+ function priceText(n){return n==null?'待公告':n.toLocaleString('zh-TW',{maximumFractionDigits:6})+' 元'}
+ function offerSummary(v,detail=false){
+   if(v.market==='興櫃'||v.status==='已撤件')return ''
+   const {provisional,auctionPrice,confirmed}=v
+   const conflict=confirmed&&auctionPrice&&confirmed!==auctionPrice
+   const rows=[]
+   if(v.offer)rows.push(['申購確認價',confirmed,'sale'])
+   if(v.bid)rows.push(['競拍公告價',auctionPrice,'auction'])
+   if(v.offer)rows.push(['暫定價',provisional,'sale'])
+   const registry=offerNumber(v.registryPrice)
+   if(!rows.length&&registry)rows.push(['掛牌名單價',registry,'register'])
+   if(!rows.length)return ''
+   const warning=conflict?'<span class="ipoWarning">兩表價格不同，請核對公告</span>':''
+   if(detail){
+     const list=rows.map(([label,n])=>`<div><span>${label}</span><b>${priceText(n)}</b></div>`).join('')
+     const links=[...new Set(rows.map(row=>row[2]))].map(k=>sourceLink(v,k)).join('　')
+     return `<section class="ipoBreakdown"><strong>承銷價格</strong>${list}${warning}<p>${links}</p></section>`
+   }
+   const lines=rows.filter(([,n])=>n)
+   if(!lines.length)return '<span class="ipoQuotes">承銷價待公告</span>'
+   const [primary,...other]=lines
+   const pending=v.offer&&!confirmed?'申購待確認':''
+   return `<span class="ipoQuotes"><strong>${primary[0]} ${priceText(primary[1])}</strong>`+
+     [...other.map(([label,n])=>label+' '+priceText(n)),pending].filter(Boolean).map(t=>`<span>${t}</span>`).join('')+warning+'</span>'
+ }
+ function eventRow(e){
+   const v=e.caseRef
+   const grade=/掛牌|登錄/.test(e.type)&&e.tier?' · '+e.tier+' '+gradeTitles[e.tier]:''
+   return `<button class="event" onclick="inspect(${cases.indexOf(v)})"><time>${D(e.date)}</time><div><b>${safe(e.n)}</b>　${e.c}<small>${e.market}${grade}</small>${offerSummary(v)}</div><span class="pill ${/掛牌|登錄/.test(e.type)?'gold':''}">${e.type}</span></button>`
+ }
+
 function inspect(i){siteHistory.open(i)}
-function showCase(i){let v=cases[i],d=$('dialog');d.innerHTML='<div class="row"><div class="k">LISTING FILE　／　'+v.market+'</div>'+btn('關閉 ×','back()','quiet')+'</div><h2>'+safe(v.n)+'　'+v.c+'</h2>'+pathDescription(v)+dateDetail(v)+(v.decision?'<div class="note">公司董事會決議　'+stamp(v.decision.date)+'　'+link('查閱重訊',noticeURL(v.decision))+'</div>':'')+'<p class="note">'+[v.b,v.way,v.status].filter(Boolean).join('　／　')+'</p>'+[ ['券商',v.broker],...(v.market==='上櫃'?['送件','審議紀錄','核准','同意契約']:['送件','審議紀錄','交易所董事會通過','契約報備']).map((a,j)=>[a,v.dates?.[j]]),['競拍底價',v.floor?v.floor+' 元':''],['競拍期間',v.bid?.slice(0,2).join(' ～ ')],['開標',v.bid?.[2]],['申購期間',v.offer?.slice(0,2).join(' ～ ')],['抽籤',v.offer?.[2]],[v.tier==='B'?'預定交易日':'交易日',v.dt],['承銷價',v.price?v.price+' 元':'']].filter(x=>x[1]).map(([k,z])=>stat(k,safe(z))).join('')+(v.note?'<p class="note">'+safe(v.note)+'</p>':'')+'<div class="links">'+link(v.origin>4?'公開報導':'市場資料',src[v.origin])+(v.offer&&!v.record?.sources?.sale?sourceLink(v,'sale'):'')+(v.bid&&!v.record?.sources?.auction?sourceLink(v,'auction'):'')+'</div><div class="space toolrow">'+(by(v.c)?btn('個股研究 →','openStock('+v.c+')','solid'):'')+(v.dt?btn('看行事曆','toDay(\''+v.dt+'\')','quiet'):'')+'</div>';d.showModal()}
+function showCase(i){let v=cases[i],d=$('dialog');d.innerHTML='<div class="row"><div class="k">LISTING FILE　／　'+v.market+'</div>'+btn('關閉 ×','back()','quiet')+'</div><h2>'+safe(v.n)+'　'+v.c+'</h2>'+pathDescription(v)+offerSummary(v,true)+dateDetail(v)+(v.decision?'<div class="note">公司董事會決議　'+stamp(v.decision.date)+'　'+link('查閱重訊',noticeURL(v.decision))+'</div>':'')+'<p class="note">'+[v.b,v.way,v.status].filter(Boolean).join('　／　')+'</p>'+[ ['券商',v.broker],...(v.market==='上櫃'?['送件','審議紀錄','核准','同意契約']:['送件','審議紀錄','交易所董事會通過','契約報備']).map((a,j)=>[a,v.dates?.[j]]),['競拍底價',v.floor?priceText(v.floor):''],['競拍期間',v.bid?.slice(0,2).join(' ～ ')],['開標',v.bid?.[2]],['申購期間',v.offer?.slice(0,2).join(' ～ ')],['抽籤',v.offer?.[2]],[v.tier==='B'?'預定交易日':'交易日',v.dt]].filter(x=>x[1]).map(([k,z])=>stat(k,safe(z))).join('')+(v.note?'<p class="note">'+safe(v.note.replace(/承銷價：[^·]+(?: · )?/g,'').replace(/ · $/,''))+'</p>':'')+'<div class="links">'+link(v.origin>4?'公開報導':'市場資料',src[v.origin])+'</div><div class="space toolrow">'+(by(v.c)?btn('個股研究 →','openStock('+v.c+')','solid'):'')+(v.dt?btn('看行事曆','toDay(\''+v.dt+'\')','quiet'):'')+'</div>';d.showModal()}
 function toDay(d){go(3,()=>{selected=d;calendar=d.slice(0,7);view=0;kind=calmarket=''},true)}
 
 function periodLabel(x){if(x=='—')return '尚無財報';return x.includes('Q')?'20'+x.slice(0,2)+({1:' 首季',2:' 上半年',3:' 前三季'})[x.at(-1)]:x+' 全年'}
@@ -724,12 +767,12 @@ function sortListing(a,b){
  return dir*(a.when||'').localeCompare(b.when||'')||(a.tier||'').localeCompare(b.tier||'')||a.c.localeCompare(b.c)
 }
 function listingRows(data){
- const headings=['公司／代號','掛牌路徑','掛牌日期','剩餘交易日','日期等級','最新進度','板別','方式','券商','承銷價（元）','資料']
+ const headings=['公司／代號','掛牌路徑','掛牌日期','剩餘交易日','日期等級','最新進度','板別','方式','券商','承銷價格','資料']
  const rows=data.map(v=>{
   const inspectAction='inspect('+cases.indexOf(v)+')'
   const badge=v.revisions.length?'<small class="newDate">日期異動</small>':v.record?.conflict?'<small class="newDate">來源日期不同</small>':''
   const day=v.when?(v.tier==='C'?'約 ':'')+stamp(v.when):'—'
-  return '<tr><td class="l">'+btn(safe(v.n)+' <small>'+v.c+'</small>',inspectAction,'ticker')+badge+'</td><td>'+pathMark(v)+'</td><td class="listingDay">'+(v.when?btn(day,inspectAction,'ticker'):'—')+'</td><td class="countdown'+(v.when>now&&v.left!=null?' future':'')+'">'+calendarLabel(v)+'</td><td>'+dateTag(v)+'</td><td>'+safe(v.status)+'</td><td>'+(v.b||'—')+'</td><td>'+(v.way||'—')+'</td><td>'+safe(v.broker||'—')+'</td><td>'+safe(v.price||'—')+'</td><td>'+btn('詳情 →',inspectAction,'caption')+'</td></tr>'
+  return '<tr><td class="l">'+btn(safe(v.n)+' <small>'+v.c+'</small>',inspectAction,'ticker')+badge+'</td><td>'+pathMark(v)+'</td><td class="listingDay">'+(v.when?btn(day,inspectAction,'ticker'):'—')+'</td><td class="countdown'+(v.when>now&&v.left!=null?' future':'')+'">'+calendarLabel(v)+'</td><td>'+dateTag(v)+'</td><td>'+safe(v.status)+'</td><td>'+(v.b||'—')+'</td><td>'+(v.way||'—')+'</td><td>'+safe(v.broker||'—')+'</td><td class="ipoCell">'+(offerSummary(v)||'—')+'</td><td>'+btn('詳情 →',inspectAction,'caption')+'</td></tr>'
  })
  return '<div class="tablebox sticky scroll listingTable"><table><thead><tr>'+headings.map((h,i)=>'<th '+(!i?'class="l"':'')+'>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'
 }
