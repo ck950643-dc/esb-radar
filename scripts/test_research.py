@@ -37,6 +37,11 @@ class TestResearch(unittest.TestCase):
                '100','100','192','未訂出','116/01/05','券商','1000','','','','']
         with patch.object(r,'twse',return_value=[row,row[:4]+['上市增資']+row[5:],row[:-1]+['取消申購']]):
             self.assertEqual(r.sales(2026)[0][5:7],['2027-01-05','192'])
+        for raw,actual in [('未訂出',''),('0',''),('',''),('192','192'),('188.55','188.55'),('2,250.00','2,250')]:
+            row[10]=raw
+            with patch.object(r,'twse',return_value=[row]):
+                sale=r.sales(2026)[0]
+                self.assertEqual((sale[7],sale[10]),('192',actual))
         with patch.object(r,'twse',return_value=[row[:-1]+['取消申購']]):
             self.assertFalse(r.sales(2026))
 

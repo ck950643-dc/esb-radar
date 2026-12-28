@@ -66,9 +66,20 @@ def require(ok, why='missing data or changed schema'):
         raise ValueError(why)
 
 
-def twse(url, column, label):
+def offer_price(value):
+    """A blank, zero or non-numeric field is not a published offer price."""
+    raw = clean(value)
+    if not re.fullmatch(r'(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?', raw):
+        return ''
+    number = num(raw)
+    return f'{number:,.6f}'.rstrip('0').rstrip('.') if number and number > 0 else ''
+
+
+def twse(url, column, label, expected=()):
     j = get(url)
     require(j.get('stat','').lower() == 'ok' and label in j['fields'][column] and j['data'])
+    for index, prefix in expected:
+        require(clean(j['fields'][index]).startswith(prefix), 'Changed TWSE price column')
     return j['data']
 
 
@@ -88,7 +99,7 @@ def applications(today):
 
 def sales(yr):
     result = {}
-    for x in twse(SALE+str(yr), 4, '發行市場'):
+    for x in twse(SALE+str(yr), 4, '發行市場', [(9,'承銷價'),(10,'實際承銷價'),(-1,'取消')]):
         if not symbol(x[3]) or not re.search(r'初上[市櫃]', x[4]) or clean(x[-1]):
             continue
         c = str(x[3])
@@ -97,8 +108,10 @@ def sales(yr):
             continue
         if c in result and result[c][4] > draw:
             continue
-        price = x[10] if num(x[10]) is not None else x[9]
-        result[c] = [c,clean(x[2]),start,end,draw,day,clean(price),clean(x[9]),clean(x[4]),clean(x[12])]
+        provisional, confirmed = offer_price(x[9]), offer_price(x[10])
+        # Index 6 is the legacy display value. Only index 10 proves confirmation.
+        result[c] = [c,clean(x[2]),start,end,draw,day,confirmed or provisional,
+                     provisional,clean(x[4]),clean(x[12]),confirmed]
     return list(result.values())
 
 
