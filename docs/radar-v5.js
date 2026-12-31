@@ -3,7 +3,7 @@ const updateButton=document.querySelector('#update'),statusText=document.querySe
 function say(t){statusText.textContent=t}
 function localTime(){return new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
 function newData(d){if(!valid(d))throw Error('資料格式不符');if(baseStamp(d)<=baseStamp(allData)){say('已檢查 '+localTime()+'，沒有較新的發布資料');return}if(!persist(key,JSON.stringify(d))){say('瀏覽器無法儲存，原資料已保留');return}say('新資料已下載，重新載入中');location.reload()}
-async function sync(){if(updateButton.disabled)return;updateButton.disabled=true;updateButton.textContent='檢查中…';let found=null
+async function sync(){window.ESB31?.refresh();if(updateButton.disabled)return;updateButton.disabled=true;updateButton.textContent='檢查中…';let found=null
 try{for(let url of sourceURL){let ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),9000);try{let res=await fetch(url+'?v='+Date.now(),{cache:'no-store',credentials:'omit',signal:ctl.signal});if(res.ok){let d=await res.json();if(valid(d)&&(!found||baseStamp(d)>baseStamp(found)))found=d;if(found&&baseStamp(found)>baseStamp(allData))break}}catch{}finally{clearTimeout(timer)}}
 if(found){await updateDailyTotals(found);newData(found);if(tab===0||tab===4){const band=document.querySelector(".marketBand");if(band)band.outerHTML=strip()}}else say('未能讀取正式站，保留 '+allData.meta.tradeDate+' 行情。請檢查網路或稍後再試。')}finally{updateButton.disabled=false;updateButton.textContent='↻ 更新資料'}}
 autoCheck.checked=getSaved('esb.ce.auto')==='1';autoCheck.onchange=()=>{persist('esb.ce.auto',autoCheck.checked?'1':'0');if(autoCheck.checked)sync();else say('已關閉自動檢查')}
@@ -480,7 +480,7 @@ for(let i=0;i<=Math.min(4,h.length-1);i++){let n=Math.round(i*(h.length-1)/Math.
 return q+'<path d="'+path+'" fill="none" stroke="#143654" stroke-width="'+(h.length>100?1.5:2.4)+'" stroke-linejoin="round" pointer-events="none"/></svg>'}
 const stat=(a,b)=>'<div class="row stat"><span>'+a+'</span><b>'+b+'</b></div>',mops='https://mops.twse.com.tw/',qsite='https://www.qbitsemi.com/zh-tw/investor/page/1',report='https://m.esunsec.com.tw/news/instant-detail.aspx?id=%7B3316EA33-C92C-420B-B1FF-DDB86C338792%7D'
 
-const cut=feed.date||currentMarket,now=new Date(Date.now()+28800000).toISOString().slice(0,10),allS=allData.stocks.sort((a,b)=>b.turnoverWan-a.turnoverWan),stocks=allS.slice(0,40),ipo=allData.ipoPipeline,docs='https://mops.twse.com.tw/mops/#/web/t57sb01_q1',src=['https://www.twse.com.tw/rwd/zh/company/applylisting?response=html','https://www.tpex.org.tw/zh-tw/mainboard/applying/status/company.html','https://mis.tpex.org.tw/ib150news.aspx','https://www.twse.com.tw/announcement/publicForm?response=html&yy='+now.slice(0,4),'https://www.twse.com.tw/announcement/auction?response=html&yy='+now.slice(0,4),'https://money.udn.com/money/story/11074/9897052','https://money.udn.com/money/story/11074/9815022'],events=[],cases=[],navs=['市場總覽','個股研究','掛牌追蹤','IPO 行事曆','價量象限','選股模型','自選股','產業動能'],scoreW=[30,25,25,20]
+const cut=feed.date||currentMarket,now=new Date(Date.now()+28800000).toISOString().slice(0,10),allS=allData.stocks.sort((a,b)=>b.turnoverWan-a.turnoverWan),stocks=allS.slice(0,40),ipo=allData.ipoPipeline,docs='https://mops.twse.com.tw/mops/#/web/t57sb01_q1',src=['https://www.twse.com.tw/rwd/zh/company/applylisting?response=html','https://www.tpex.org.tw/zh-tw/mainboard/applying/status/company.html','https://mis.tpex.org.tw/ib150news.aspx','https://www.twse.com.tw/announcement/publicForm?response=html&yy='+now.slice(0,4),'https://www.twse.com.tw/announcement/auction?response=html&yy='+now.slice(0,4),'https://money.udn.com/money/story/11074/9897052','https://money.udn.com/money/story/11074/9815022'],events=[],cases=[],navs=['市場總覽','個股研究','掛牌追蹤','IPO 行事曆','價量象限','選股模型','自選股','產業動能','潛力研究','模擬績效'],scoreW=[30,25,25,20]
 let watch=['3595','3644'],stockQ='',sector='',limit=300,tag='',order='score',reverse=false,channel=0,board='',route='',stage='',query='',calendar=now.slice(0,7),selected=now,kind='',calmarket='',view=0,curWatch='',finType=0,homeTab=0,miniKey='7913'
 try{let saved=JSON.parse(localStorage.getItem('esb_radar_live_watchlist'));if(Array.isArray(saved))watch=saved.map(String).filter(c=>allS.some(s=>s.code===c))}catch{}
 const safe=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),D=(s)=>s?s.slice(5).replace('-','/'):'—',stamp=s=>s?.replaceAll('-','/')||'—',cash=s=>s.turnoverWan>=10000?F(s.turnoverWan/10000)+' 億':F(s.turnoverWan,0)+' 萬',cell=(s,k)=>s.history.at(-1).p==null?'—':k==='p'?F(s.price):pct(get(s,k)),title=(en,zh,r='')=>'<div class="intro row wrap"><div><div class="k">'+en+'</div><h1>'+zh+'</h1></div>'+r+'</div>',pick=(label,a,v,fn)=>'<select aria-label="'+label+'" onchange="'+fn+'"><option value="">'+label+'</option>'+a.map(x=>'<option '+(x==v?'selected':'')+'>'+safe(x)+'</option>').join('')+'</select>',tabs=(a,i,f)=>'<div class="tabs">'+a.map((t,j)=>btn(t,f+'('+j+')',i==j?'on':'')).join('')+'</div>',star=c=>btn(watch.includes(String(c))?'★':'☆','toggle('+c+')','watch'),caseOf=c=>cases.find(v=>v.c==c&&!v.closed),ticker=c=>btn(safe(by(c).name),'openStock('+c+')','ticker')+'<small>'+c+'</small>'
@@ -712,7 +712,7 @@ ${hist.length?`<div class="finbox">${['每股盈餘 EPS','毛利率','營益率'
 function finSwitch(i){finType=i;draw();$('#fin').scrollIntoView()}
 function fullDetail(){let s=by(active),z=research[active],b=z.b,l=z.f.at(-1),p=caseOf(s.code),r=z.r.at(-1),c=s.code,missing=s.history.at(-1).p==null
 return title('COMPANY RESEARCH',safe(s.name)+' <span class="co">'+c+'</span> '+star(c),'<div class="searchline">'+picker()+btn('← 返回','back()','quiet')+'</div>')+`<div class="researchNav">${btn('價量走勢',"jump('price')")}${btn('公司簡介',"jump('info')")}${btn('EPS 與利潤率',"jump('fin')")}${btn('月營收',"jump('revenue')")}${link('財報查詢',docs)}</div>
-${industry.profile(s)}<div class="grid"><section id="price" class="panel detailSection"><div class="row wrap"><div class="tags"><span class="chip">${s.sector||'興櫃'}</span>興櫃　${s.isWarning?'注意交易資訊':''}</div>${p?btn(pathOf(p)+' · '+p.status+(p.tier?' · '+p.tier+' '+(p.tier==='C'?'推估 ':'')+stamp(p.when):'')+' →','inspect('+cases.indexOf(p)+')','caption'):'<small>興櫃一般追蹤</small>'}</div>
+${window.ESB31?.section(s.code)||''}${industry.profile(s)}<div class="grid"><section id="price" class="panel detailSection"><div class="row wrap"><div class="tags"><span class="chip">${s.sector||'興櫃'}</span>興櫃　${s.isWarning?'注意交易資訊':''}</div>${p?btn(pathOf(p)+' · '+p.status+(p.tier?' · '+p.tier+' '+(p.tier==='C'?'推估 ':'')+stamp(p.when):'')+' →','inspect('+cases.indexOf(p)+')','caption'):'<small>興櫃一般追蹤</small>'}</div>
 <div id="quoteArea">${quotePanel(s)}</div>
 </section>
 <aside class="panel info detailSection" id="info"><div class="k">PROFILE</div><h2>${safe(b.name||s.name)}</h2><p>${safe(b.intro||s.sector)}</p><div class="note">基本資料 ${stamp(b.asOf)||'—'}　／　業務簡介 ${stamp(b.introDate||(b.intro&&b.intro!==s.sector?'2026-12-16':''))}</div>${boardNews.filter(x=>x.code===c).slice(0,1).map(decisionBox).join('')}
@@ -806,7 +806,7 @@ function screener(){let watchMode=tab==6;return title(watchMode?'WATCHLIST':'STO
 function homeChoose(c){active=c;draw()}
 function homeSwitch(i){homeTab=i;draw()}
 function home(){let p=by(active),a=stocks.slice().sort((a,b)=>homeTab==1?b.volRatio-a.volRatio:homeTab==2?b.chg1d-a.chg1d:b.turnoverWan-a.turnoverWan),next=events.filter(e=>e.date>=now)
-return strip()+industry.preview()+`<div class="homehero grid"><section><div class="intro row wrap"><div><div class="k">EMERGING STOCK RESEARCH</div><h1>興櫃市場總覽</h1></div>${picker()}</div><div class="panel"><div class="row wrap"><h2>價量象限</h2><div class="tools">${[1,5,20,60].map(n=>btn(n+' 日','setP('+n+')',period==n?'on':'')).join('')}</div></div><div class="row note" style="margin-top:8px"><span>量比（倍）　／　${onlyWatch?"自選股":"前 40 檔＋自選"}</span>${btn('完整象限 →','go(4)','caption')}</div>${scatter()}<div class="row tiny"><span>${mode?'等大圓點':'圓面積代表成交額'}</span><span>${period} 日漲跌幅（%） →</span></div>${watchControls()}<div class="readout row"><div><small>${p.code}　${p.sector}</small><b>${p.name}</b></div><div><small>均價</small><b>${cell(p,'p')}</b></div><div><small>${period} 日漲跌</small><b>${cell(p,period)}</b></div><div class="d"><small>量比</small><b>${F(p.volRatio)} 倍</b></div>${btn('個股研究 →','openStock('+active+')','solid')}</div></div></section>
+return strip()+(window.ESB31?.section('home')||'')+industry.preview()+`<div class="homehero grid"><section><div class="intro row wrap"><div><div class="k">EMERGING STOCK RESEARCH</div><h1>興櫃市場總覽</h1></div>${picker()}</div><div class="panel"><div class="row wrap"><h2>價量象限</h2><div class="tools">${[1,5,20,60].map(n=>btn(n+' 日','setP('+n+')',period==n?'on':'')).join('')}</div></div><div class="row note" style="margin-top:8px"><span>量比（倍）　／　${onlyWatch?"自選股":"前 40 檔＋自選"}</span>${btn('完整象限 →','go(4)','caption')}</div>${scatter()}<div class="row tiny"><span>${mode?'等大圓點':'圓面積代表成交額'}</span><span>${period} 日漲跌幅（%） →</span></div>${watchControls()}<div class="readout row"><div><small>${p.code}　${p.sector}</small><b>${p.name}</b></div><div><small>均價</small><b>${cell(p,'p')}</b></div><div><small>${period} 日漲跌</small><b>${cell(p,period)}</b></div><div class="d"><small>量比</small><b>${F(p.volRatio)} 倍</b></div>${btn('個股研究 →','openStock('+active+')','solid')}</div></div></section>
 <aside><div class="homeaside"><div class="row"><h2>熱門個股</h2>${btn('選股模型 →','go(5)','caption')}</div>${tabs(['成交額','量比','日漲幅'],homeTab,'homeSwitch')}<div class="data head"><span>代號／名稱</span><span>均價</span><span>日漲跌</span><span>${homeTab==1?'量比':'成交額'}</span></div>${a.slice(0,5).map(s=>btn('<span><small>'+s.code+'</small>'+s.name+'</span><span>'+cell(s,'p')+'</span><span>'+cell(s,1)+'</span><span>'+(homeTab==1?F(s.volRatio)+'×':cash(s))+'</span>','openStock('+s.code+')','data '+(active==s.code?'pick':''))).join('')}<small class="tiny">以成交額前 40 名為範圍</small></div><div class="homeaside space"><div class="row"><h2>IPO 日程 <small>申購 ${stateOf(saleYear)}</small></h2>${btn('行事曆 →','toDay(now)','caption')}</div>${next.slice(0,3).map(eventRow).join('')}</div></aside></div><div class="panel space"><div class="row"><h2>掛牌進度</h2>${btn('董事會重訊 '+boardNews.length+' 則','channel=4;query=boardFilter=\'\';go(2)','caption')}${btn('追蹤全部 →','resetWindow();channel=0;query=stage=transition=route=board=\'\';go(2)','caption')}</div>${changes.length?'<div class="resolution">'+btn('近 30 天有 '+changes.length+' 筆掛牌日期異動 →','resetWindow();channel=0;go(2)','caption')+'</div>':''}<div class="finbox">${['興櫃','上櫃','上市'].map((m,i)=>{let a=cases.filter(x=>!x.closed&&x.market==m&&x.status!=='提前觀察');return '<article><div class="row"><h3>準'+m+'</h3>'+btn(a.length+' 件 →','resetWindow();channel='+(i+1)+';query=transition=stage=route=board=\'\';go(2)','caption')+'</div><p class="note">'+(i==0?'只計正式公告，另列提前觀察':i==1?'送件、審議及契約進度':'一般板、創新板及轉上市')+'</p></article>'}).join('')}</div></div>`}
 function go(i,prepare,drill=false){
  siteHistory.visit(tab!==i||drill,()=>{
@@ -817,7 +817,7 @@ function go(i,prepare,drill=false){
    window.scrollTo({top:0,behavior:'instant'})
  })
 }
-function draw(){industry.stop();if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=[0,7,1,2,3,4,5,6].map(i=>btn(navs[i],'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener,industry.page][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab===5||tab===6)drawTable();markLists();if(tab===1){bindPicker();loadLong(by(active))}}
+function draw(){industry.stop();if(tab===0||tab===4)normalizeRadar();document.querySelector('nav').innerHTML=(window.ESB31?[0,8,1,7,9,2,3,4,5,6]:[0,7,1,2,3,4,5,6]).map(i=>btn(navs[i],'go('+i+')',i==tab?'on':'')).join('');$('main').innerHTML=[home,fullDetail,tracking,cal,radar,screener,screener,industry.page,()=>ESB31.section('research'),()=>ESB31.section('portfolio')][tab]();if(tab==4){$('#query').value=filter;refreshRanking()}if(tab==2)drawCases();if(tab===5||tab===6)drawTable();markLists();if(tab===1){bindPicker();loadLong(by(active))}}
 document.querySelectorAll('header .brand,#syncbar button,#auto,#sources button').forEach(el=>el.disabled=false)
 // Independent of navigation so price history and industry lookups can load separately.
 const industry=(()=>{
@@ -1399,7 +1399,7 @@ const siteHistory=(()=>{
  function capture(){
    const h=quoteState&&historyFor(by(quoteState.code))
    return {
-     esbNav:1,market:currentMarket,depth,modal,
+     esbNav:1,market:currentMarket,depth,modal,insight:window.ESB31?.snapshot(),
      vars:{tab,active,period,mode,sort,filter,scope,onlyWatch,benchDays,benchSingle,transition,
        stockQ,sector,limit,tag,order,reverse,channel,board,route,stage,query,calendar,selected,kind,
        calmarket,view,finType,homeTab,miniKey,boardFilter,windowDays,grade,dateSort},
@@ -1410,7 +1410,7 @@ const siteHistory=(()=>{
      scroll:fields(scrollers).map(el=>[el.scrollLeft,el.scrollTop])
    }
  }
- function valid(s){return s?.esbNav===1&&s.market===currentMarket&&!!by(s.vars.active)}
+ function valid(s){return s?.esbNav===1&&s.market===currentMarket&&!!by(s.vars.active)&&(s.vars.tab<8||!!window.ESB31)}
  function save(){recent.delete(depth);native.replaceState(capture(),'')}
  function visit(push,change){
    revision++
@@ -1432,6 +1432,7 @@ const siteHistory=(()=>{
    if(dialog.open)dialog.close()
    depth=s.depth
    modal=s.modal
+   window.ESB31?.restore(s.insight)
    ;({tab,active,period,mode,sort,filter,scope,onlyWatch,benchDays,benchSingle,transition,
        stockQ,sector,limit,tag,order,reverse,channel,board,route,stage,query,calendar,selected,kind,
        calmarket,view,finType,homeTab,miniKey,boardFilter,windowDays,grade,dateSort}=s.vars)
@@ -1474,7 +1475,7 @@ const siteHistory=(()=>{
  }
  return {start,visit,open,back(){if(depth>0)native.back();else go(0)}}
 })()
-let last=M();window.onresize=()=>{if(last!=M()){last=M();draw()}};siteHistory.start()
+let last=M();window.onresize=()=>{if(last!=M()){last=M();draw()}};siteHistory.start();window.ESB31?.refresh()
 
 if(allData.meta.tradeDate>embeddedDays.at(-1)[0]){
  updateDailyTotals(allData).then(()=>{const area=document.querySelector('.marketBand');if(area)area.outerHTML=strip()})
